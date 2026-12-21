@@ -24,6 +24,16 @@ The expression is the billing contract between the administrator and the system.
 
 Powered by [expr-lang/expr](https://github.com/expr-lang/expr). Expressions are compiled, cached, and evaluated against a runtime environment.
 
+### Route and image tiers
+
+For synchronous relay expressions, `billing_group` is the server-selected group.
+A change of group re-evaluates the reservation even when both groups have the
+same ratio. The selected group ratio still applies once after evaluation.
+`image_tier` is the longest edge bucket (1K, 2K, 4K or 8K), defaulting to 2K
+for an unspecified request. OpenAI image responses can replace the request
+tier with the largest reported output tier. Use `image_count` for quantity.
+Task plugins use their own usage facts.
+
 ### Token Variables
 
 **输入侧变量：**

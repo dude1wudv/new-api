@@ -71,6 +71,10 @@ func ResolveImageBillingRequestInput(c *gin.Context, info *relaycommon.RelayInfo
 	}
 	input.Body = encoded
 	input.ImageCount = &count
+	input.ImageTier = billingexpr.ImageSizeTier(request.Size)
+	if input.ImageTier == "" {
+		input.ImageTier = "2K"
+	}
 	return input, nil
 }
 
@@ -103,6 +107,7 @@ func readIncomingBillingExprBody(c *gin.Context) ([]byte, error) {
 
 func cloneRequestInput(src billingexpr.RequestInput) billingexpr.RequestInput {
 	input := billingexpr.RequestInput{
+		BillingGroup: src.BillingGroup, ImageTier: src.ImageTier,
 		Headers: cloneStringMap(src.Headers),
 	}
 	if src.ImageCount != nil {

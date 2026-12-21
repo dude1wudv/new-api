@@ -3,6 +3,7 @@ package billingexpr
 import (
 	"fmt"
 	"math"
+	"strconv"
 	"strings"
 	"time"
 
@@ -68,19 +69,21 @@ func runProgram(prog *vm.Program, requestRules []RequestRuleTrace, usedVars map[
 	}
 
 	env := map[string]any{
-		"image_count": float64(imageCount),
-		"p":           params.P,
-		"c":           params.C,
-		"len":         params.Len,
-		"cr":          params.CR,
-		"cc":          params.CC,
-		"cc1h":        params.CC1h,
-		"cc12h":       params.CC12h,
-		"img":         params.Img,
-		"img_cr":      params.ImgCR,
-		"img_o":       params.ImgO,
-		"ai":          params.AI,
-		"ao":          params.AO,
+		"billing_group": request.BillingGroup,
+		"image_tier":    request.ImageTier,
+		"image_count":   float64(imageCount),
+		"p":             params.P,
+		"c":             params.C,
+		"len":           params.Len,
+		"cr":            params.CR,
+		"cc":            params.CC,
+		"cc1h":          params.CC1h,
+		"cc12h":         params.CC12h,
+		"img":           params.Img,
+		"img_cr":        params.ImgCR,
+		"img_o":         params.ImgO,
+		"ai":            params.AI,
+		"ao":            params.AO,
 		"tier": func(name string, value float64) float64 {
 			trace.MatchedTier = name
 			trace.Cost = value
@@ -168,6 +171,35 @@ func timeInZone(tz string) time.Time {
 		return time.Now().UTC()
 	}
 	return time.Now().In(loc)
+}
+
+// ImageSizeTier classifies the longest edge. Missing or malformed output
+// metadata leaves the original tier in place.
+func ImageSizeTier(size string) string {
+	size = strings.ToLower(strings.TrimSpace(size))
+	switch size {
+	case "1k", "2k", "4k", "8k":
+		return strings.ToUpper(size)
+	}
+	w, h, ok := strings.Cut(strings.Replace(size, "×", "x", 1), "x")
+	if !ok {
+		return ""
+	}
+	width, errW := strconv.ParseUint(strings.TrimSpace(w), 10, 32)
+	height, errH := strconv.ParseUint(strings.TrimSpace(h), 10, 32)
+	if errW != nil || errH != nil || width == 0 || height == 0 {
+		return ""
+	}
+	switch edge := max(width, height); {
+	case edge <= 1024:
+		return "1K"
+	case edge <= 2048:
+		return "2K"
+	case edge <= 4096:
+		return "4K"
+	default:
+		return "8K"
+	}
 }
 
 func normalizeHeaders(headers map[string]string) map[string]string {

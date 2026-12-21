@@ -175,6 +175,32 @@ func BuildTieredTokenParams(usage *dto.Usage, isClaudeUsageSemantic bool, usedVa
 	}
 }
 
+// Re-evaluate the frozen expression when an attempt changes group or image count.
+func refreshTieredEstimate(snap *billingexpr.BillingSnapshot, request billingexpr.RequestInput, ratio float64) error {
+	cost, trace, runErr := billingexpr.RunExprByHashWithRequest(snap.ExprString, snap.ExprHash, billingexpr.TokenParams{
+		P: float64(snap.EstimatedPromptTokens), C: float64(snap.EstimatedCompletionTokens), Len: float64(snap.EstimatedPromptTokens),
+	}, request)
+	if runErr != nil {
+		return runErr
+	}
+	beforeGroup := cost / 1_000_000 * snap.QuotaPerUnit
+	if trace.BillingUnit != billingexpr.BillingUnitRequest && snap.PreConsumeMultiplier != 0 {
+		beforeGroup *= snap.PreConsumeMultiplier
+	}
+	quota, err := billingexpr.QuotaRoundStrict(beforeGroup * ratio)
+	if err != nil {
+		return err
+	}
+	snap.EstimatedImageCount = trace.ImageCount
+	snap.EstimatedQuotaBeforeGroup = beforeGroup
+	snap.EstimatedQuotaAfterGroup = quota
+	snap.EstimatedTier = trace.MatchedTier
+	snap.EstimatedBillingUnit = trace.BillingUnit
+	snap.EstimatedFixedPrice = trace.FixedPrice
+	snap.GroupRatio = ratio
+	return nil
+}
+
 func refreshTieredBillingGroup(relayInfo *relaycommon.RelayInfo) (*billingexpr.BillingSnapshot, error) {
 	if relayInfo == nil {
 		return nil, nil
@@ -185,6 +211,17 @@ func refreshTieredBillingGroup(relayInfo *relaycommon.RelayInfo) (*billingexpr.B
 	}
 
 	groupRatio := relayInfo.PriceData.GroupRatioInfo.GroupRatio
+	if input := relayInfo.BillingRequestInput; input != nil && input.BillingGroup != relayInfo.UsingGroup &&
+		billingexpr.UsedVarsByHash(snap.ExprString, snap.ExprHash)["billing_group"] {
+		selected := *input
+		selected.BillingGroup = relayInfo.UsingGroup
+		if err := refreshTieredEstimate(snap, selected, groupRatio); err != nil {
+			return nil, err
+		}
+		relayInfo.BillingRequestInput = &selected
+		relayInfo.PriceData.QuotaToPreConsume = snap.EstimatedQuotaAfterGroup
+		return snap, nil
+	}
 	if snap.GroupRatio == groupRatio {
 		return snap, nil
 	}
@@ -257,6 +294,9 @@ func TryTieredSettle(relayInfo *relaycommon.RelayInfo, params billingexpr.TokenP
 		requestInput.ImageCount = snap.EstimatedImageCount
 	}
 
+	if relayInfo.BillingOutputImageTier != "" {
+		requestInput.ImageTier = relayInfo.BillingOutputImageTier
+	}
 	tr, err := billingexpr.ComputeTieredQuotaWithRequest(snap, params, requestInput)
 	if err != nil {
 		quota = relayInfo.FinalPreConsumedQuota
