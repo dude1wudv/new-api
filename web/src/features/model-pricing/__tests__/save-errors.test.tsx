@@ -17,7 +17,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 import { QueryClientProvider, type QueryClient } from '@tanstack/react-query'
-import { render, screen, waitFor } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { AxiosError, type AxiosAdapter } from 'axios'
 import { toast } from 'sonner'
@@ -41,6 +41,62 @@ afterEach(() => {
   useAuthStore.getState().auth.setUser(null)
   localStorage.clear()
   vi.restoreAllMocks()
+})
+
+it('shows both stored group prices in Current Billing without exposing the group expression', async () => {
+  useAuthStore
+    .getState()
+    .auth.setUser({ id: 1, username: 'administrator', role: 100 })
+  usePricingPreferencesStore.setState({ currency: 'USD' })
+  const values = {
+    'billing_setting.billing_mode': 'tiered_expr',
+    'billing_setting.billing_expr':
+      'billing_group == "special" ? (tier("vip", p * 10 + c * 50)) : (tier("standard", p * 8 + c * 40))',
+  }
+  const snapshot: ModelPricingConfig = {
+    entries: [
+      {
+        model_name: 'example',
+        version: 'v1',
+        configured: values,
+        effective: values,
+      },
+    ],
+    options: pricingOptions({}),
+    empty_version: 'empty',
+  }
+  api.defaults.adapter = async (config) => {
+    const responses: Record<string, unknown> = {
+      '/api/option/model_pricing': snapshot,
+      '/api/pricing': [],
+      '/api/status': {},
+    }
+    const data = responses[config.url ?? '']
+    if (!data) throw new Error(`Unexpected request: ${config.url}`)
+    return {
+      data: { success: true, data, vendors: [] },
+      status: 200,
+      statusText: 'OK',
+      headers: {},
+      config,
+    }
+  }
+  client = createAppQueryClient()
+  render(
+    <QueryClientProvider client={client}>
+      <ModelPricingPanel modelName='example' />
+    </QueryClientProvider>
+  )
+  const preview = await screen.findByRole('region', { name: 'Current Billing' })
+  expect(
+    within(preview).getByRole('heading', { name: 'Other groups' })
+  ).toBeInTheDocument()
+  expect(
+    within(preview).getByRole('heading', { name: 'special' })
+  ).toBeInTheDocument()
+  expect(preview).toHaveTextContent('$40')
+  expect(preview).toHaveTextContent('$50')
+  expect(preview).not.toHaveTextContent('billing_group')
 })
 
 it.each([200, 400])(
