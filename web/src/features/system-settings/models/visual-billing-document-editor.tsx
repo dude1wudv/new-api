@@ -17,7 +17,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 import { ChevronDown } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { DataTableRowActionMenu } from '@/components/data-table'
@@ -202,7 +202,11 @@ function PricingRuleCard(
       ? visualConditionExpression(node.condition, props.source)
       : null
   const description =
-    condition && formatBillingCondition(condition, t, i18n.language)
+    node.kind === 'branch' &&
+    node.condition.kind === 'comparison' &&
+    node.condition.probe === 'image_tier'
+      ? `${t('Image')} · ${node.condition.value}`
+      : condition && formatBillingCondition(condition, t, i18n.language)
   let matchDescription = description || t('Tier conditions')
   if (node.kind === 'tier') {
     matchDescription = props.fallback
@@ -232,10 +236,6 @@ function PricingRuleCard(
   const hasIssues = props.issues.some((issue) =>
     ids.has(issue.id.split(':')[0])
   )
-  useEffect(() => {
-    if (hasIssues) setOpen(true)
-  }, [hasIssues])
-
   return (
     <Collapsible
       open={open || hasIssues}

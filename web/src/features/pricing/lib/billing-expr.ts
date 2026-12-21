@@ -609,6 +609,33 @@ function unwrapOuterParens(expr: string): string {
   return unwrapExpressionParens(expr)
 }
 
+// Each branch is an ordinary New API expression, with its own editable
+// token tiers and trailing request rules. Never split inside quoted text.
+export function splitGroupPricing(source?: string | null) {
+  if (!source?.includes('billing_group')) return null
+  const compiled = compileBillingExpression(source)
+  if (compiled.status !== 'ready' || compiled.ast.kind !== 'conditional') {
+    return null
+  }
+  const { condition, yes, no } = compiled.ast
+  if (
+    condition.kind !== 'binary' ||
+    condition.operator !== '==' ||
+    condition.left.kind !== 'variable' ||
+    condition.left.name !== 'billing_group' ||
+    condition.right.kind !== 'literal' ||
+    typeof condition.right.value !== 'string' ||
+    !condition.right.value
+  ) {
+    return null
+  }
+  return {
+    group: condition.right.value,
+    override: unwrapOuterParens(source.slice(yes.start, yes.end)),
+    fallback: unwrapOuterParens(source.slice(no.start, no.end)),
+  }
+}
+
 export function splitBillingExprAndRequestRules(expr: string): {
   billingExpr: string
   requestRuleExpr: string

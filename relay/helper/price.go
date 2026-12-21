@@ -410,7 +410,7 @@ func modelPriceHelperTiered(c *gin.Context, info *relaycommon.RelayInfo, billing
 	if trace.BillingUnit != billingexpr.BillingUnitRequest {
 		quotaBeforeGroup *= preConsumeMultiplier
 	}
-	preConsumedQuota, err := billingexpr.QuotaRoundStrict(quotaBeforeGroup * groupRatioInfo.GroupRatio)
+	preConsumedQuota, err := billingexpr.QuotaRoundStrict(billingexpr.ApplyGroupRatio(quotaBeforeGroup, groupRatioInfo.GroupRatio))
 	if err != nil {
 		return hosttypes.PriceData{}, err
 	}

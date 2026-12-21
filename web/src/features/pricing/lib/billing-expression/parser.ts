@@ -18,6 +18,7 @@ For commercial licensing, please contact support@quantumnous.com
 */
 import {
   BILLING_FUNCTIONS,
+  BILLING_CONTEXT_VARIABLES,
   BILLING_VARIABLES,
   TIME_FUNCTIONS,
   BillingExpressionError,
@@ -311,7 +312,10 @@ class BillingParser {
       return { kind: 'literal', value: token.text === 'true', ...span }
     }
     if (this.current.text !== '(') {
-      if (!(BILLING_VARIABLES as readonly string[]).includes(token.text)) {
+      if (
+        !(BILLING_VARIABLES as readonly string[]).includes(token.text) &&
+        !(BILLING_CONTEXT_VARIABLES as readonly string[]).includes(token.text)
+      ) {
         throw new BillingExpressionError({
           code: 'unsupported',
           detail: token.text,
@@ -370,8 +374,12 @@ function checkExpressionTypes(ast: ExpressionNode): void {
       else if (typeof node.value === 'number') result = 'number'
       else if (typeof node.value === 'string') result = 'string'
       else result = 'boolean'
-    } else if (node.kind === 'variable') result = 'number'
-    else if (node.kind === 'unary') {
+    } else if (node.kind === 'variable') {
+      result =
+        node.name === 'billing_group' || node.name === 'image_tier'
+          ? 'string'
+          : 'number'
+    } else if (node.kind === 'unary') {
       result = node.operator === '!' ? 'boolean' : 'number'
       requireType(node.operand, result)
     } else if (node.kind === 'conditional') {

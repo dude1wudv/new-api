@@ -34,6 +34,15 @@ for an unspecified request. OpenAI image responses can replace the request
 tier with the largest reported output tier. Use `image_count` for quantity.
 Task plugins use their own usage facts.
 
+GPT service-tier comparisons can use ordinary exact string equality. The `param("service_tier")` result is trimmed and lowercased during expression evaluation. It does not alter the request forwarded upstream. Keep the `priority`, `fast`, `ultrafast` and `flex` conditions as independent factors so the stored expression remains editable by the web pricing editor.
+
+The editor splits a top-level `billing_group == "name" ? (override) : (fallback)`
+into two regular price forms. Append request multipliers as sibling factors,
+for example `(tier("base", p * 2)) * (param("service_tier") == "fast" ? 2 : 1)`.
+The service tier probe trims and lowercases string values in the simulator and
+in settlement. Other request paths and the forwarded body remain unmodified.
+The group multiplier is applied in decimal before the normal quota rounding.
+
 ### Token Variables
 
 **输入侧变量：**

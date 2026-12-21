@@ -11,6 +11,32 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func TestServiceTierPricing(t *testing.T) {
+	const expression = `(tier("base", p * 8)) * (param("service_tier") == "fast" ? 2.5 : 1) * (param("service_tier") == "ultrafast" ? 8 : 1)`
+	for _, tc := range []struct {
+		body string
+		cost float64
+	}{
+		{`{}`, 8}, {`{"service_tier":" FAST "}`, 20}, {`{"service_tier":"UltraFast"}`, 64}, {`{"service_tier":null}`, 8},
+	} {
+		cost, _, err := billingexpr.RunExprWithRequest(expression, billingexpr.TokenParams{P: 1}, billingexpr.RequestInput{Body: []byte(tc.body)})
+		require.NoError(t, err)
+		assert.Equal(t, tc.cost, cost)
+	}
+}
+
+func TestTieredGroupFractionRounding(t *testing.T) {
+	for _, tc := range []struct {
+		price string
+		want  int
+	}{{"11700", 2048}, {"2700", 473}, {"2699.999999", 472}} {
+		expression := `tier("base", p * ` + tc.price + ")"
+		result, err := billingexpr.ComputeTieredQuota(&billingexpr.BillingSnapshot{ExprString: expression, ExprHash: billingexpr.ExprHashString(expression), QuotaPerUnit: 500000, GroupRatio: 0.35}, billingexpr.TokenParams{P: 1})
+		require.NoError(t, err)
+		assert.Equal(t, tc.want, result.ActualQuotaAfterGroup)
+	}
+}
+
 func TestFixedPriceBranches(t *testing.T) {
 	const expression = `(len <= 32000 ? tier("short", fixed(0.01)) : tier("long", p * 2 + c * 8)) * (param("fast") == true ? 2 : 1)`
 	for _, tc := range []struct {

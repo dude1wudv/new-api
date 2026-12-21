@@ -34,6 +34,59 @@ const expression =
 const chainedExpression =
   'len <= 32000 && c <= 200 ? tier("discount", p * 0.8 + c * 2 + cr * 0.16 + cc * 0.17) : len <= 32000 ? tier("short", p * 0.8 + c * 8 + cr * 0.16 + cc * 0.17) : len <= 128000 ? tier("mid", p * 1.2 + c * 16 + cr * 0.16 + cc * 0.17) : tier("long", p * 2.4 + c * 24 + cr * 0.16 + cc * 0.17)'
 
+test('opens image-size prices visually and preserves per-image quantity after an edit', () => {
+  const billingExpr =
+    '(image_tier == "1K" ? tier("1K", fixed(0.05)) : image_tier == "4K" ? tier("4K", fixed(0.1)) : image_tier == "8K" ? tier("8K", fixed(0.2)) : tier("2K", fixed(0.07))) * image_count'
+  const onBillingExprChange = vi.fn()
+  render(
+    <TieredPricingEditor
+      billingExpr={billingExpr}
+      requestRuleExpr=''
+      modelName='gpt-image-2.6'
+      supportsImages
+      onBillingExprChange={onBillingExprChange}
+      onRequestRuleExprChange={vi.fn()}
+    />
+  )
+  expect(
+    screen.getByRole('combobox', { name: 'Editor mode' })
+  ).toHaveTextContent('Visual editor')
+  expect(screen.getByRole('group', { name: 'Pricing tier 1K' })).toBeVisible()
+  fireEvent.change(screen.getByRole('textbox', { name: 'Price per image' }), {
+    target: { value: '0.06' },
+  })
+  expect(onBillingExprChange).toHaveBeenLastCalledWith(
+    billingExpr.replace('fixed(0.05)', 'fixed(0.06)')
+  )
+  expect(onBillingExprChange.mock.lastCall?.[0]).toContain('* image_count')
+})
+
+test('edits the selected route without dropping the other route or its request rules', () => {
+  const billingExpr =
+    'billing_group == "special" ? ((tier("vip", p * 10 + c * 50)) * (param("service_tier") == "fast" ? 2 : 1)) : ((tier("standard", p * 8 + c * 40)) * (param("service_tier") == "fast" ? 2.5 : 1))'
+  const onBillingExprChange = vi.fn()
+  render(
+    <TieredPricingEditor
+      billingExpr={billingExpr}
+      requestRuleExpr=''
+      modelName='test'
+      onBillingExprChange={onBillingExprChange}
+      onRequestRuleExprChange={vi.fn()}
+    />
+  )
+  expect(screen.getAllByRole('combobox', { name: 'Editor mode' })).toHaveLength(
+    2
+  )
+  const vip = within(screen.getByRole('group', { name: 'Pricing tier vip' }))
+  fireEvent.change(vip.getByRole('textbox', { name: 'Input price' }), {
+    target: { value: '12' },
+  })
+  expect(onBillingExprChange).toHaveBeenLastCalledWith(
+    billingExpr.replace('p * 10', 'p * 12')
+  )
+  expect(screen.queryByText(/Expression error/)).not.toBeInTheDocument()
+})
+
 test('edits long-context prices with stored multipliers in the visual editor', async () => {
   const billingExpr =
     'len <= 272000 ? tier("base", p * 2.5 + c * 15 + cr * 0.25 + cc12h * 6.25 + img * 0)\n' +

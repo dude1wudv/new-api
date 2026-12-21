@@ -41,6 +41,7 @@ import {
   taskUsageUnitLabel,
 } from '../lib/task-price-display'
 import type { PricingModel, BillingUsageSchema } from '../types'
+import { videoCases } from './task-video-fixtures'
 
 vi.mock('@visactor/react-vchart', () => ({ VChart: () => null }))
 
@@ -99,6 +100,67 @@ const model: PricingModel = {
   },
 }
 const clients: QueryClient[] = []
+
+it.each(videoCases)(
+  'shows $model generation rates on cards and cells and separate fixed fees in group details',
+  ({ model: name, expression, schema, prices }) => {
+    vi.spyOn(api, 'get').mockResolvedValue({ data: { data: { groups: [] } } })
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    })
+    clients.push(client)
+    const video = {
+      ...model,
+      model_name: name,
+      billing_expr: expression,
+      billing_usage_schema: schema,
+    }
+    render(
+      <QueryClientProvider client={client}>
+        <div data-testid='card'>
+          <ModelCard model={video} onClick={vi.fn()} />
+        </div>
+        <div data-testid='cell'>
+          <ModelPriceCell model={video} />
+        </div>
+        <ModelDetailsContent
+          model={video}
+          groupRatio={{ default: 2 }}
+          usableGroup={{ default: { desc: '', ratio: 2 } }}
+          endpointMap={{}}
+          autoGroups={[]}
+          priceRate={1}
+          usdExchangeRate={1}
+          tokenUnit='M'
+        />
+      </QueryClientProvider>
+    )
+    const range = prices.includes(1.25) ? '$1 – $1.25' : '$1'
+    expect(screen.getByTestId('card')).toHaveTextContent(range)
+    expect(screen.getByTestId('cell')).toHaveTextContent(
+      prices.includes(1.25) ? '1 – 1.25/s' : '1/s'
+    )
+    expect(screen.getByTestId('cell')).not.toHaveTextContent('0 –')
+    const rows = screen.getAllByRole('row')
+    expect(
+      rows.some(
+        (row) =>
+          row.textContent?.includes('Blocked by content moderation: Yes') &&
+          row.textContent.includes('$2')
+      )
+    ).toBe(true)
+    for (const [index, resolution] of schema.resolution.enum.entries()) {
+      expect(
+        rows.some(
+          (row) =>
+            row.textContent?.includes('Blocked by content moderation: No') &&
+            row.textContent.includes(resolution) &&
+            row.textContent.includes(`$${2 * prices[index]}`)
+        )
+      ).toBe(true)
+    }
+  }
+)
 
 it('shows nested task conditions and prices in detail and group tables without ambiguous log matches', () => {
   vi.spyOn(api, 'get').mockResolvedValue({ data: { data: { groups: [] } } })

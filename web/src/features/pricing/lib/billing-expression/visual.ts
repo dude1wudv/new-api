@@ -16,7 +16,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { flattenBinary } from './display'
+import { flattenBinary, imageTierCondition } from './display'
 import { compileBillingExpression } from './parser'
 import {
   TIME_FUNCTIONS,
@@ -28,7 +28,7 @@ import {
 type Origin = { id: string; origin?: ExpressionNode }
 export type VisualComparison = Origin & {
   kind: 'comparison'
-  probe: 'p' | 'c' | 'len' | TimeFunction
+  probe: 'p' | 'c' | 'len' | 'image_tier' | TimeFunction
   timezone: string
   operator: '<' | '<=' | '>' | '>=' | '==' | '!='
   value: string
@@ -93,6 +93,17 @@ export function createEmptyVisualCondition(): VisualComparison {
 
 function readVisualCondition(node: ExpressionNode): VisualCondition | null {
   const identity = { id: `condition-${node.start}-${node.end}`, origin: node }
+  const size = imageTierCondition(node)
+  if (size) {
+    return {
+      ...identity,
+      kind: 'comparison',
+      probe: 'image_tier',
+      timezone: '',
+      operator: '==',
+      value: size,
+    }
+  }
   if (node.kind === 'unary' && node.operator === '!') {
     const child = readVisualCondition(node.operand)
     return child ? { ...identity, kind: 'not', child } : null
@@ -153,7 +164,14 @@ function readVisualPrice(
     return null
   }
   if (left.kind === 'variable') {
-    if (left.name === 'len' || left.name === 'image_count') return null
+    if (
+      left.name === 'len' ||
+      left.name === 'image_count' ||
+      left.name === 'image_tier' ||
+      left.name === 'billing_group'
+    ) {
+      return null
+    }
     return { variable: left.name, value: right.value }
   }
   const base = readVisualPrice(left)
@@ -308,6 +326,15 @@ function writeVisualCondition(
       }
     }
     return `(${children.map((child) => `(${child})`).join(` ${operator} `)})`
+  }
+  if (node.probe === 'image_tier') {
+    if (node.origin && imageTierCondition(node.origin) === node.value) {
+      return source.slice(node.origin.start, node.origin.end)
+    }
+    if (!/^[1248]K$/.test(node.value)) {
+      issues.push({ id: node.id, message: 'Enter a valid condition value.' })
+    }
+    return `image_tier == ${JSON.stringify(node.value)}`
   }
   const value = parseNonNegativeNumber(node.value)
   let valid = value !== null

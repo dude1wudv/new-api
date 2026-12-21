@@ -25,10 +25,42 @@ import {
 } from './billing-expr'
 import { readConditionalTaskPricing } from './billing-expression/task-display'
 import {
+  getTaskEnumCombinations,
   getTaskEnumFields,
+  readTaskFixedPricing,
   taskMatrixRowLabel,
   tryParseTaskMatrixConfig,
 } from './task-expr'
+
+function fixedFeeDisplayTiers(
+  expression: string,
+  schema: BillingUsageSchema
+): ParsedTaskTier[] | null {
+  const fixed = readTaskFixedPricing(expression, schema)
+  if (!fixed) return null
+  const [guard] = fixed.fixedTier.conditions
+  const normal = { field: guard.field, value: String(guard.value !== 'true') }
+  let count = 1
+  for (const [, field] of getTaskEnumFields(schema)) {
+    count *= field.enum?.length ?? 1
+    if (count > 256) return null
+  }
+  const rows = [fixed.fixedTier]
+  for (const combination of getTaskEnumCombinations(schema)) {
+    const tier = fixed.tiers.find((candidate) =>
+      candidate.conditions.every(
+        ({ field, value }) => combination[field] === value
+      )
+    )
+    if (!tier) return null
+    const conditions = Object.entries(combination).map(([field, value]) => ({
+      field,
+      value,
+    }))
+    rows.push({ ...tier, conditions: [normal, ...conditions] })
+  }
+  return rows
+}
 
 /**
  * Marketplace display helper: expand a recognized task matrix (flat/uniform
@@ -43,8 +75,11 @@ export function getTaskMatrixDisplayTiers(
   if (!schema) return null
   if (getTaskEnumFields(schema).length === 0) return null
 
+  const fixed = expression && fixedFeeDisplayTiers(expression, schema)
+  if (fixed) return fixed
+
   const matrix = tryParseTaskMatrixConfig(expression, schema)
-  if (!matrix) return null
+  if (!matrix || matrix.fixedTier) return null
 
   return matrix.rows.map((row) => ({
     label: taskMatrixRowLabel(row.combination),
@@ -88,6 +123,8 @@ function readTaskPricingTiers(
   expression: string | null | undefined,
   schema: BillingUsageSchema | null | undefined
 ): ParsedTaskTier[] {
+  const fixed = schema && expression && fixedFeeDisplayTiers(expression, schema)
+  if (fixed) return fixed
   const tiers = parseTaskTiersFromExpr(expression || '', schema, true)
   if (tiers.length === 0 && expression && schema) {
     const { billingExpr } = splitBillingExprAndRequestRules(expression)

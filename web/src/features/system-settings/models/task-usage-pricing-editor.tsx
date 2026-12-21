@@ -60,7 +60,10 @@ import {
   taskMatrixToTiers,
   tryParseTaskMatrixConfig,
   tryParseTaskVisualConfig,
+  type TaskMatrixConfig,
   type TaskMatrixRow,
+  type TaskUsageSample,
+  type TaskUsageExample,
   type TaskVisualConfig,
 } from '@/features/pricing/lib/task-expr'
 import {
@@ -69,10 +72,7 @@ import {
   taskEnumLabel,
   taskPricingConditions,
 } from '@/features/pricing/lib/task-price-display'
-import type {
-  BillingUsageExample,
-  BillingUsageSchema,
-} from '@/features/pricing/types'
+import type { BillingUsageSchema } from '@/features/pricing/types'
 
 import { formatPricingNumber } from './pricing-format'
 import { RequestSimulation } from './request-simulation'
@@ -83,7 +83,7 @@ type TaskUsagePricingEditorProps = {
   billingExpr: string
   requestRuleExpr: string
   usageSchema: BillingUsageSchema
-  usageExamples?: BillingUsageExample[]
+  usageExamples?: TaskUsageExample[]
   onBillingExprChange: (next: string) => void
   onRequestRuleExprChange: (next: string) => void
 }
@@ -94,16 +94,27 @@ type TaskBillingPreviewProps = {
   currency?: PricingCurrency
   config: TaskVisualConfig | null
   requestRuleExpr: string
-  sample: Record<string, number | string>
+  sample: TaskUsageSample
   usageSchema: BillingUsageSchema
-  usageExamples?: BillingUsageExample[]
-  onSampleChange: (field: string, value: number | string) => void
-  onSampleReplace: (sample: Record<string, number | string>) => void
+  usageExamples?: TaskUsageExample[]
+  onSampleChange: (field: string, value: TaskUsageSample[string]) => void
+  onSampleReplace: (sample: TaskUsageSample) => void
 }
 
 function TaskBillingPreview(props: TaskBillingPreviewProps) {
   const { t, i18n } = useTranslation()
   const enumFields = getTaskEnumFields(props.usageSchema)
+  const guard = props.config?.tiers[0]?.conditions.find(
+    ({ field }) => props.usageSchema[field]?.type === 'boolean'
+  )
+  const guardLabel =
+    guard &&
+    taskPriceLabel(
+      props.usageSchema[guard.field].description,
+      guard.field,
+      i18n.language
+    )
+  const fixed = guard && props.sample[guard.field] === (guard.value === 'true')
   const numberFields = getTaskNumberFields(props.usageSchema)
   const result = props.config
     ? evaluateTaskVisualConfig(props.config, props.sample, props.usageSchema)
@@ -111,7 +122,8 @@ function TaskBillingPreview(props: TaskBillingPreviewProps) {
 
   const formulaParts = (result?.parts ?? []).map((part) => {
     if (part.kind === 'constant') {
-      return `${t('Additional charge')}: ${formatPricingAmount(part.amount, props.currency)}`
+      const label = fixed ? t('Fixed fee per request') : t('Additional charge')
+      return `${label}: ${formatPricingAmount(part.amount, props.currency)}`
     }
 
     const definition = props.usageSchema[part.field ?? '']
@@ -180,6 +192,24 @@ function TaskBillingPreview(props: TaskBillingPreviewProps) {
       ) : null}
       {enumFields.length + numberFields.length > 0 ? (
         <div className='grid gap-3 sm:grid-cols-2'>
+          {guard && (
+            <Field className='gap-1.5'>
+              <FieldLabel>{guardLabel}</FieldLabel>
+              <Combobox
+                aria-label={t('Usage · {{price}}', { price: guardLabel })}
+                options={[
+                  { value: 'false', label: t('No') },
+                  { value: 'true', label: t('Yes') },
+                ]}
+                value={String(props.sample[guard.field] ?? false)}
+                onValueChange={(value) =>
+                  value !== null &&
+                  props.onSampleChange(guard.field, value === 'true')
+                }
+                className='w-full'
+              />
+            </Field>
+          )}
           {enumFields.map(([field, definition]) => {
             const items = (definition.enum ?? []).map((value) => ({
               value,
@@ -229,7 +259,7 @@ function TaskBillingPreview(props: TaskBillingPreviewProps) {
                   })}
                   min={0}
                   step={1}
-                  value={props.sample[field] ?? 0}
+                  value={Number(props.sample[field] ?? 0)}
                   onChange={(event) => {
                     const value = Number(event.target.value)
                     props.onSampleChange(
@@ -256,10 +286,22 @@ function TaskBillingPreview(props: TaskBillingPreviewProps) {
           <Badge variant='outline' className='text-xs'>
             {t('Current pricing conditions')}:{' '}
             {taskPricingConditions(
-              enumFields.map(([field]) => ({
-                field,
-                value: String(props.sample[field] ?? ''),
-              })),
+              [
+                ...(guard
+                  ? [
+                      {
+                        field: guard.field,
+                        value: String(props.sample[guard.field] ?? false),
+                      },
+                    ]
+                  : []),
+                ...(fixed
+                  ? []
+                  : enumFields.map(([field]) => ({
+                      field,
+                      value: String(props.sample[field] ?? ''),
+                    }))),
+              ],
               props.usageSchema,
               i18n.language,
               t
@@ -286,24 +328,25 @@ export const TaskUsagePricingEditor = memo(function TaskUsagePricingEditor(
       ? 'raw'
       : 'visual'
   )
-  const [matrixRows, setMatrixRows] = useState<TaskMatrixRow[]>(() => {
+  const [matrix, setMatrix] = useState<TaskMatrixConfig>(() => {
     const parsed = tryParseTaskMatrixConfig(
       props.billingExpr,
       props.usageSchema
     )
-    return (parsed ?? createDefaultTaskMatrixConfig(props.usageSchema)).rows
+    return parsed ?? createDefaultTaskMatrixConfig(props.usageSchema)
   })
+  const { rows: matrixRows, fixedTier } = matrix
+  const guard = fixedTier?.conditions[0]
   const [confirmVisualSwitch, setConfirmVisualSwitch] = useState(false)
   const [rawExpr, setRawExpr] = useState(() =>
     combineBillingExpr(props.billingExpr, props.requestRuleExpr)
   )
-  const [previewSample, setPreviewSample] = useState<
-    Record<string, number | string>
-  >(() => {
+  const [previewSample, setPreviewSample] = useState<TaskUsageSample>(() => {
     if (props.usageExamples?.[0]) {
       return { ...props.usageExamples[0].facts }
     }
-    const sample: Record<string, number | string> = {}
+    const sample: TaskUsageSample = {}
+    if (guard) sample[guard.field] = false
     for (const [field, definition] of getTaskEnumFields(props.usageSchema)) {
       sample[field] = definition.enum?.[0] ?? ''
     }
@@ -315,7 +358,7 @@ export const TaskUsagePricingEditor = memo(function TaskUsagePricingEditor(
   const enumFields = getTaskEnumFields(props.usageSchema)
   const numberFields = getTaskNumberFields(props.usageSchema)
   const combinations = getTaskEnumCombinations(props.usageSchema)
-  const visualTiers = taskMatrixToTiers({ rows: matrixRows }, props.usageSchema)
+  const visualTiers = taskMatrixToTiers(matrix, props.usageSchema)
 
   let previewConfig: TaskVisualConfig | null = null
   let previewRequestRuleExpr = props.requestRuleExpr
@@ -331,7 +374,10 @@ export const TaskUsagePricingEditor = memo(function TaskUsagePricingEditor(
         ([field, value]) => previewSample[field] === value
       )
     )
-    if (nextMatchedRowIndex >= 0) {
+    if (
+      nextMatchedRowIndex >= 0 &&
+      !(guard && previewSample[guard.field] === (guard.value === 'true'))
+    ) {
       matchedRowIndex = nextMatchedRowIndex
     }
   } else {
@@ -343,12 +389,12 @@ export const TaskUsagePricingEditor = memo(function TaskUsagePricingEditor(
     previewRequestRuleExpr = split.requestRuleExpr
   }
 
-  const publishRows = (nextRows: TaskMatrixRow[]) => {
-    setMatrixRows(nextRows)
+  const publishMatrix = (next: TaskMatrixConfig) => {
+    setMatrix(next)
     props.onBillingExprChange(
       generateTaskExprFromConfig(
         {
-          tiers: taskMatrixToTiers({ rows: nextRows }, props.usageSchema),
+          tiers: taskMatrixToTiers(next, props.usageSchema),
         },
         props.usageSchema
       )
@@ -358,7 +404,7 @@ export const TaskUsagePricingEditor = memo(function TaskUsagePricingEditor(
   const handleRowChange = (index: number, next: TaskMatrixRow) => {
     const nextRows = [...matrixRows]
     nextRows[index] = next
-    publishRows(nextRows)
+    publishMatrix({ ...matrix, rows: nextRows })
   }
 
   const handleFillColumn = (priceKey: string, value: number) => {
@@ -369,7 +415,7 @@ export const TaskUsagePricingEditor = memo(function TaskUsagePricingEditor(
         unitPrices: { ...row.unitPrices, [priceKey]: value },
       }
     })
-    publishRows(nextRows)
+    publishMatrix({ ...matrix, rows: nextRows })
   }
 
   const handleRawChange = (value: string) => {
@@ -396,22 +442,16 @@ export const TaskUsagePricingEditor = memo(function TaskUsagePricingEditor(
   }
 
   const handleConfirmVisualSwitch = () => {
-    const nextRows = (
-      rawMatrix ?? createDefaultTaskMatrixConfig(props.usageSchema)
-    ).rows
-    setMatrixRows(nextRows)
-    props.onBillingExprChange(
-      generateTaskExprFromConfig(
-        { tiers: taskMatrixToTiers({ rows: nextRows }, props.usageSchema) },
-        props.usageSchema
-      )
-    )
+    publishMatrix(rawMatrix ?? createDefaultTaskMatrixConfig(props.usageSchema))
     props.onRequestRuleExprChange(rawMatrix ? rawSplit.requestRuleExpr : '')
     setConfirmVisualSwitch(false)
     setEditorMode('visual')
   }
 
-  const handlePreviewSampleChange = (field: string, value: number | string) => {
+  const handlePreviewSampleChange = (
+    field: string,
+    value: TaskUsageSample[string]
+  ) => {
     setPreviewSample((current) => ({ ...current, [field]: value }))
   }
 
@@ -420,6 +460,14 @@ export const TaskUsagePricingEditor = memo(function TaskUsagePricingEditor(
       row.constant === 0 &&
       numberFields.every(([field]) => !(row.unitPrices[field] > 0))
   )
+  const fixedLabel =
+    fixedTier &&
+    taskPricingConditions(
+      fixedTier.conditions,
+      props.usageSchema,
+      i18n.language,
+      t
+    )
 
   return (
     <div className='space-y-5'>
@@ -482,6 +530,33 @@ export const TaskUsagePricingEditor = memo(function TaskUsagePricingEditor(
       <div className='bg-muted/30 space-y-3 rounded-md border p-3'>
         {editorMode === 'visual' ? (
           <>
+            {fixedTier && (
+              <Field className='gap-1.5'>
+                <FieldLabel>
+                  {fixedLabel} · {t('Fixed fee per request')}
+                </FieldLabel>
+                <div className='flex items-center gap-2'>
+                  <PricingAmountInput
+                    currency={props.currency}
+                    aria-label={`${t('Fixed fee per request')}: ${fixedLabel}`}
+                    min={0}
+                    step={0.000001}
+                    value={fixedTier.constant}
+                    onChange={(usd) =>
+                      publishMatrix({
+                        ...matrix,
+                        fixedTier: { ...fixedTier, constant: Number(usd) },
+                      })
+                    }
+                    className='max-w-48 font-mono'
+                  />
+                  <span className='text-muted-foreground text-xs'>
+                    {(props.currency ?? USD_PRICING_CURRENCY).symbol}/
+                    {t('request')}
+                  </span>
+                </div>
+              </Field>
+            )}
             {enumFields.length > 0 ? (
               <div className='flex flex-col gap-3'>
                 <p className='text-muted-foreground text-xs'>

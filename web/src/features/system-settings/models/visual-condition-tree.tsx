@@ -242,6 +242,13 @@ function ConditionActions(props: ConditionProps & { group: boolean }) {
 function ConditionFields(props: ConditionProps) {
   const { t } = useTranslation()
   const node = props.node
+  if (node.kind === 'comparison' && node.probe === 'image_tier') {
+    return (
+      <Badge variant='secondary'>
+        {t('Image')} · {node.value}
+      </Badge>
+    )
+  }
   const range = conditionRange(node)
   const comparison = node.kind === 'comparison' ? node : range?.[0]
   if (!comparison) return null

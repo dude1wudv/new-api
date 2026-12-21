@@ -124,7 +124,11 @@ func runProgram(prog *vm.Program, requestRules []RequestRuleTrace, usedVars map[
 			if !result.Exists() {
 				return nil
 			}
-			return result.Value()
+			value := result.Value()
+			if tier, ok := value.(string); ok && path == "service_tier" {
+				return strings.ToLower(strings.TrimSpace(tier))
+			}
+			return value
 		},
 		"u": func(name string) any {
 			if request.Usage == nil {

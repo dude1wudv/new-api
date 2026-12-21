@@ -75,6 +75,7 @@ import {
   createEmptyTimeCondition,
   getRequestRuleMatchOptions,
   splitBillingExprAndRequestRules,
+  splitGroupPricing,
   tryParseRequestRuleExpr,
   type ParamHeaderCondition,
   type RequestCondition,
@@ -1132,7 +1133,52 @@ function parseTierEditorDocument(source: string): VisualBillingDocument | null {
   )
 }
 
-export const TieredPricingEditor = memo(function TieredPricingEditor({
+export const TieredPricingEditor = memo(function TieredPricingEditor(
+  props: TieredPricingEditorProps
+) {
+  const { t } = useTranslation()
+  // Keep both drafts mounted. A partial raw edit must not reset the other
+  // branch or cause a switch to a different editor while typing.
+  const [edited, setEdited] = useState<{
+    source: string
+    branches: NonNullable<ReturnType<typeof splitGroupPricing>>
+  }>()
+  if (props.requestRuleExpr) return <PricingEditor {...props} />
+  const branches =
+    edited && edited.source === props.billingExpr
+      ? edited.branches
+      : splitGroupPricing(props.billingExpr)
+  if (!branches) return <PricingEditor {...props} />
+  return (
+    <div className='space-y-6'>
+      {(['fallback', 'override'] as const).map((key) => {
+        const split = splitBillingExprAndRequestRules(branches[key])
+        return (
+          <section key={key} className='space-y-3'>
+            <h4 className='text-sm font-semibold'>
+              {key === 'fallback' ? t('Other groups') : branches.group}
+            </h4>
+            <PricingEditor
+              {...props}
+              {...split}
+              onBranchChange={(base, rules) => {
+                const next = {
+                  ...branches,
+                  [key]: combineBillingExpr(base, rules),
+                }
+                const source = `billing_group == ${JSON.stringify(next.group)} ? (${next.override}) : (${next.fallback})`
+                setEdited({ source, branches: next })
+                props.onBillingExprChange(source)
+              }}
+            />
+          </section>
+        )
+      })}
+    </div>
+  )
+})
+
+function PricingEditor({
   currency = USD_PRICING_CURRENCY,
   modelName,
   supportsImages,
@@ -1140,7 +1186,10 @@ export const TieredPricingEditor = memo(function TieredPricingEditor({
   requestRuleExpr: currentRequestRuleExpr,
   onBillingExprChange,
   onRequestRuleExprChange,
-}: TieredPricingEditorProps) {
+  onBranchChange,
+}: TieredPricingEditorProps & {
+  onBranchChange?: (base: string, rules: string) => void
+}) {
   const { t } = useTranslation()
   const [visualDocument, setVisualDocument] =
     useState<VisualBillingDocument | null>(() =>
@@ -1190,10 +1239,11 @@ export const TieredPricingEditor = memo(function TieredPricingEditor({
       const result = serializeVisualBillingDocument(next)
       if (result.ok) {
         setBaseExpr(result.source)
-        onBillingExprChange(result.source)
+        if (onBranchChange) onBranchChange(result.source, ruleExpr)
+        else onBillingExprChange(result.source)
       }
     },
-    [onBillingExprChange]
+    [onBillingExprChange, onBranchChange, ruleExpr]
   )
 
   const handleRawChange = useCallback(
@@ -1202,10 +1252,13 @@ export const TieredPricingEditor = memo(function TieredPricingEditor({
       const split = splitBillingExprAndRequestRules(value)
       setBaseExpr(split.billingExpr)
       setRuleExpr(split.requestRuleExpr)
+      if (onBranchChange) {
+        return onBranchChange(split.billingExpr, split.requestRuleExpr)
+      }
       onBillingExprChange(split.billingExpr)
       onRequestRuleExprChange(split.requestRuleExpr)
     },
-    [onBillingExprChange, onRequestRuleExprChange]
+    [onBillingExprChange, onRequestRuleExprChange, onBranchChange]
   )
 
   const handleModeChange = useCallback(
@@ -1243,10 +1296,11 @@ export const TieredPricingEditor = memo(function TieredPricingEditor({
       setVisualDocument(document)
       setEditorMode(document ? 'visual' : 'raw')
       setRequestRuleGroups(groups)
+      if (onBranchChange) return onBranchChange(preset.expr, rules)
       onBillingExprChange(preset.expr)
       onRequestRuleExprChange(rules)
     },
-    [onBillingExprChange, onRequestRuleExprChange]
+    [onBillingExprChange, onRequestRuleExprChange, onBranchChange]
   )
 
   const handleRuleGroupsChange = useCallback(
@@ -1254,9 +1308,10 @@ export const TieredPricingEditor = memo(function TieredPricingEditor({
       setRequestRuleGroups(next)
       const rules = buildRequestRuleExpr(next)
       setRuleExpr(rules)
-      onRequestRuleExprChange(rules)
+      if (onBranchChange) onBranchChange(baseExpr, rules)
+      else onRequestRuleExprChange(rules)
     },
-    [onRequestRuleExprChange]
+    [onRequestRuleExprChange, onBranchChange, baseExpr]
   )
 
   return (
@@ -1402,4 +1457,4 @@ export const TieredPricingEditor = memo(function TieredPricingEditor({
       />
     </div>
   )
-})
+}
