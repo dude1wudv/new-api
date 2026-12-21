@@ -16,7 +16,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 
@@ -26,6 +26,7 @@ import { LoadingState } from '@/components/loading-state'
 import { Button } from '@/components/ui/button'
 import { DynamicPricingBreakdown } from '@/features/pricing/components/dynamic-pricing-breakdown'
 import { ModelPriceCell } from '@/features/pricing/components/model-price-cell'
+import { splitGroupPricing } from '@/features/pricing/lib/billing-expr'
 import { isDynamicPricingModel } from '@/features/pricing/lib/dynamic-price'
 import {
   buildPreviewRows,
@@ -78,14 +79,13 @@ export function ModelPricingPanel(props: {
     return pricingRow(entry.model_name, values)
   }, [entry])
 
-  useEffect(() => {
+  // Keep the loaded draft stable during refetches and switch models before painting.
+  if (entry?.model_name !== props.modelName) {
     const loaded = query.data?.entries.find(
       (item) => item.model_name === props.modelName
     )
-    if (loaded && (!entry || entry.model_name !== props.modelName)) {
-      setEntry(loaded)
-    }
-  }, [query.data, entry, props.modelName])
+    if (loaded || entry) setEntry(loaded ?? null)
+  }
 
   const persist = async (reset = false) => {
     if (!entry) return
@@ -136,6 +136,15 @@ export function ModelPricingPanel(props: {
       ? siteCurrency
       : USD_PRICING_CURRENCY
   const current = pricingRow(entry.model_name, entry.effective)
+  const branches = isDynamicPricingModel(effectivePricing)
+    ? splitGroupPricing(effectivePricing.billing_expr)
+    : null
+  const previews = branches
+    ? [
+        { key: 'fallback', label: t('Other groups'), expr: branches.fallback },
+        { key: 'override', label: branches.group, expr: branches.override },
+      ]
+    : [{ key: 'default', label: '', expr: effectivePricing.billing_expr }]
   const currentLanes = createInitialLaneState(current)
   const details = buildPreviewRows(
     current,
@@ -199,21 +208,30 @@ export function ModelPricingPanel(props: {
                 ) : null}
                 {t('Current Billing')}
               </h3>
-              <div className='max-w-xs'>
-                <ModelPriceCell
-                  model={effectivePricing}
-                  options={{ tokenUnit: 'M' }}
-                  showExpression={false}
-                />
-              </div>
-              {isDynamicPricingModel(effectivePricing) ? (
-                <DynamicPricingBreakdown
-                  modelName={effectivePricing.model_name}
-                  compact
-                  billingExpr={effectivePricing.billing_expr}
-                  usageSchema={effectivePricing.billing_usage_schema}
-                />
-              ) : (
+              {previews.map(({ key, label, expr }) => {
+                const model = { ...effectivePricing, billing_expr: expr }
+                return (
+                  <div key={key} className='space-y-3'>
+                    {label && <h4 className='text-sm font-medium'>{label}</h4>}
+                    <div className='max-w-xs'>
+                      <ModelPriceCell
+                        model={model}
+                        options={{ tokenUnit: 'M' }}
+                        showExpression={false}
+                      />
+                    </div>
+                    {isDynamicPricingModel(model) && (
+                      <DynamicPricingBreakdown
+                        modelName={model.model_name}
+                        compact
+                        billingExpr={model.billing_expr}
+                        usageSchema={model.billing_usage_schema}
+                      />
+                    )}
+                  </div>
+                )
+              })}
+              {!isDynamicPricingModel(effectivePricing) &&
                 effectivePricing.quota_type === 0 &&
                 Number.isFinite(effectivePricing.model_ratio) && (
                   <dl className='grid grid-cols-2 gap-x-4 gap-y-2 text-xs sm:grid-cols-3'>
@@ -227,8 +245,7 @@ export function ModelPricingPanel(props: {
                       </div>
                     ))}
                   </dl>
-                )
-              )}
+                )}
             </section>
             {save.isError && (
               <div>
