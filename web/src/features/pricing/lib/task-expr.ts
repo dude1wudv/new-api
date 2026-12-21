@@ -25,6 +25,8 @@ import {
   parseTaskTiersFromExpr,
   splitBillingExprAndRequestRules,
 } from './billing-expr'
+import { readTaskTierChain } from './billing-expression/display'
+import { compileBillingExpression } from './billing-expression/parser'
 import { evaluateBillingExpression } from './billing-expression/runtime'
 
 export const TASK_TOKEN_PRICE_SCALE = 1_000_000
@@ -52,7 +54,13 @@ export type TaskMatrixRow = {
 }
 
 export type TaskMatrixConfig = {
+  fixedTier?: TaskVisualTier
   rows: TaskMatrixRow[]
+}
+
+export type TaskUsageSample = Record<string, number | string | boolean>
+export type TaskUsageExample = Pick<BillingUsageExample, 'label'> & {
+  facts: TaskUsageSample
 }
 
 export type TaskPreviewResult = {
@@ -146,6 +154,14 @@ export function taskMatrixToTiers(
   config: TaskMatrixConfig,
   schema: BillingUsageSchema
 ): TaskVisualTier[] {
+  const usage = taskUsageTiers(config, schema)
+  return config.fixedTier && usage.length ? [config.fixedTier, ...usage] : usage
+}
+
+function taskUsageTiers(
+  config: TaskMatrixConfig,
+  schema: BillingUsageSchema
+): TaskVisualTier[] {
   const numberFields = getTaskNumberFields(schema)
   const firstRow = config.rows[0]
   if (numberFields.length === 0 || !firstRow) return []
@@ -188,12 +204,68 @@ export function taskMatrixToTiers(
   }))
 }
 
+/** A leading boolean flat fee bypasses the entire usage matrix, including
+ * its bulk edits. Only accept a literal fee and a canonical usage chain. */
+export function readTaskFixedPricing(
+  expression: string,
+  schema: BillingUsageSchema
+) {
+  if (!Object.values(schema).some((field) => field.type === 'boolean')) {
+    return null
+  }
+  const { billingExpr } = splitBillingExprAndRequestRules(expression)
+  const compiled = compileBillingExpression(billingExpr)
+  if (compiled.status !== 'ready' || compiled.ast.kind !== 'conditional') {
+    return null
+  }
+  const { condition, yes, no } = compiled.ast
+  if (
+    condition.kind !== 'binary' ||
+    condition.operator !== '==' ||
+    condition.left.kind !== 'call' ||
+    condition.left.name !== 'u' ||
+    condition.left.args.length !== 1 ||
+    condition.right.kind !== 'literal' ||
+    typeof condition.right.value !== 'boolean' ||
+    yes.kind !== 'call' ||
+    yes.name !== 'tier' ||
+    yes.args.length !== 2
+  ) {
+    return null
+  }
+  const field = condition.left.args[0]
+  const [label, fee] = yes.args
+  if (
+    field.kind !== 'literal' ||
+    typeof field.value !== 'string' ||
+    schema[field.value]?.type !== 'boolean' ||
+    label.kind !== 'literal' ||
+    typeof label.value !== 'string' ||
+    fee.kind !== 'literal' ||
+    typeof fee.value !== 'number' ||
+    fee.value < 0 ||
+    !Number.isFinite(fee.value)
+  ) {
+    return null
+  }
+  const tiers = readTaskTierChain(no, schema, false)
+  if (!tiers?.length) return null
+  const fixedTier: TaskVisualTier = {
+    label: label.value,
+    conditions: [{ field: field.value, value: String(condition.right.value) }],
+    constant: fee.value,
+    unitPrices: {},
+  }
+  return { fixedTier, tiers }
+}
+
 export function tryParseTaskMatrixConfig(
   expression: string | null | undefined,
   schema: BillingUsageSchema
 ): TaskMatrixConfig | null {
   if (!expression) return null
-  const tiers = parseTaskTiersFromExpr(expression, schema)
+  const fixed = readTaskFixedPricing(expression, schema)
+  const tiers = fixed?.tiers ?? parseTaskTiersFromExpr(expression, schema)
   if (tiers.length === 0) return null
 
   const numberFields = getTaskNumberFields(schema)
@@ -223,12 +295,12 @@ export function tryParseTaskMatrixConfig(
       ),
     }
   })
-  return { rows }
+  return fixed ? { rows, fixedTier: fixed.fixedTier } : { rows }
 }
 
 export function evaluateTaskVisualConfig(
   config: TaskVisualConfig,
-  sample: Record<string, number | string>,
+  sample: TaskUsageSample,
   schema?: BillingUsageSchema
 ): TaskPreviewResult | null {
   const fallback = config.tiers.at(-1)
@@ -236,9 +308,12 @@ export function evaluateTaskVisualConfig(
 
   let matchedTier = fallback
   for (const tier of config.tiers.slice(0, -1)) {
-    const matches = tier.conditions.every(
-      (condition) => sample[condition.field] === condition.value
-    )
+    const matches = tier.conditions.every(({ field, value }) => {
+      if (schema?.[field]?.type === 'boolean') {
+        return sample[field] === (value === 'true')
+      }
+      return sample[field] === value
+    })
     if (matches) {
       matchedTier = tier
       break
@@ -289,7 +364,7 @@ export function evaluateTaskVisualConfig(
 export function evaluateTaskUsageExamples(
   expression: string | null | undefined,
   schema: BillingUsageSchema | null | undefined,
-  examples: BillingUsageExample[] | null | undefined
+  examples: TaskUsageExample[] | null | undefined
 ): { label: string; total: number }[] {
   if (!expression || !schema || !examples?.length) return []
   const { billingExpr } = splitBillingExprAndRequestRules(expression)
@@ -330,11 +405,17 @@ export function normalizeTaskVisualConfig(
       const constant = Number(tier.constant)
       return {
         label: tier.label || (index === 0 ? 'base' : `tier_${index + 1}`),
-        conditions: (tier.conditions ?? []).filter((condition) =>
-          enumFields.get(condition.field)?.includes(condition.value)
+        conditions: (tier.conditions ?? []).filter(({ field, value }) =>
+          schema[field]?.type === 'boolean'
+            ? value === 'true' || value === 'false'
+            : enumFields.get(field)?.includes(value)
         ),
         constant: Number.isFinite(constant) && constant >= 0 ? constant : 0,
-        unitPrices,
+        unitPrices:
+          Object.keys(tier.unitPrices).length === 0 &&
+          tier.conditions.some(({ field }) => schema[field]?.type === 'boolean')
+            ? {}
+            : unitPrices,
       }
     }),
   }
@@ -344,6 +425,7 @@ function generateTaskTierBody(
   tier: TaskVisualTier,
   numberFields: [string, BillingUsageFieldSchema][]
 ): string {
+  if (Object.keys(tier.unitPrices).length === 0) return String(tier.constant)
   const parts: string[] = []
   if (tier.constant > 0) parts.push(String(tier.constant))
   for (const [field, definition] of numberFields) {
@@ -366,12 +448,16 @@ function generateTaskTierCall(
   return `tier(${JSON.stringify(tier.label)}, ${generateTaskTierBody(tier, numberFields)})`
 }
 
-function generateTaskCondition(conditions: TaskVisualCondition[]): string {
+function generateTaskCondition(
+  conditions: TaskVisualCondition[],
+  schema: BillingUsageSchema
+): string {
   return conditions
-    .map(
-      (condition) =>
-        `u(${JSON.stringify(condition.field)}) == ${JSON.stringify(condition.value)}`
-    )
+    .map(({ field, value }) => {
+      const literal =
+        schema[field]?.type === 'boolean' ? value === 'true' : value
+      return `u(${JSON.stringify(field)}) == ${JSON.stringify(literal)}`
+    })
     .join(' && ')
 }
 
@@ -394,7 +480,7 @@ export function generateTaskExprFromConfig(
       parts.push(call)
       continue
     }
-    const condition = generateTaskCondition(tier.conditions)
+    const condition = generateTaskCondition(tier.conditions, schema)
     if (!condition) return ''
     parts.push(`${condition} ? ${call}`)
   }
@@ -406,7 +492,10 @@ export function tryParseTaskVisualConfig(
   schema: BillingUsageSchema
 ): TaskVisualConfig | null {
   if (!expression) return null
-  const tiers = parseTaskTiersFromExpr(expression, schema)
+  const fixed = readTaskFixedPricing(expression, schema)
+  const tiers = fixed
+    ? [fixed.fixedTier, ...fixed.tiers]
+    : parseTaskTiersFromExpr(expression, schema)
   if (tiers.length === 0) return null
   return normalizeTaskVisualConfig(
     {

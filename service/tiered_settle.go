@@ -187,7 +187,7 @@ func refreshTieredEstimate(snap *billingexpr.BillingSnapshot, request billingexp
 	if trace.BillingUnit != billingexpr.BillingUnitRequest && snap.PreConsumeMultiplier != 0 {
 		beforeGroup *= snap.PreConsumeMultiplier
 	}
-	quota, err := billingexpr.QuotaRoundStrict(beforeGroup * ratio)
+	quota, err := billingexpr.QuotaRoundStrict(billingexpr.ApplyGroupRatio(beforeGroup, ratio))
 	if err != nil {
 		return err
 	}
@@ -226,7 +226,7 @@ func refreshTieredBillingGroup(relayInfo *relaycommon.RelayInfo) (*billingexpr.B
 		return snap, nil
 	}
 
-	estimatedQuotaAfterGroup := snap.EstimatedQuotaBeforeGroup * groupRatio
+	estimatedQuotaAfterGroup := billingexpr.ApplyGroupRatio(snap.EstimatedQuotaBeforeGroup, groupRatio)
 	estimatedQuota, err := billingexpr.QuotaRoundStrict(estimatedQuotaAfterGroup)
 	if err != nil {
 		return nil, err

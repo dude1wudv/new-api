@@ -32,7 +32,14 @@ export const TOKEN_VARIABLES = [
 ] as const
 export type TokenVariable = (typeof TOKEN_VARIABLES)[number]
 export const BILLING_VARIABLES = [...TOKEN_VARIABLES, 'image_count'] as const
-export type BillingVariable = (typeof BILLING_VARIABLES)[number]
+export type BillingContextVariable = 'billing_group' | 'image_tier'
+export const BILLING_CONTEXT_VARIABLES: readonly BillingContextVariable[] = [
+  'billing_group',
+  'image_tier',
+]
+export type BillingVariable =
+  | (typeof BILLING_VARIABLES)[number]
+  | BillingContextVariable
 export const TIME_FUNCTIONS = [
   'hour',
   'minute',
@@ -126,6 +133,8 @@ export type ExpressionFailure = {
 }
 export type CompilationResult = CompiledBillingExpression | ExpressionFailure
 export type BillingSimulationContext = {
+  billingGroup?: string
+  imageTier?: string
   imageCount?: number
   /** Already normalized billable counts; no implicit cache subtraction. */
   tokens?: Partial<Record<TokenVariable, number>>

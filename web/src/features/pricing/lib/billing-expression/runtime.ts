@@ -31,6 +31,23 @@ import {
 
 type RuntimeValue = { value: unknown; integer?: boolean }
 
+// Match billingexpr.ImageSizeTier and the image relay's default estimate.
+function requestImageTier(body: unknown): string {
+  const size = readRequestPath(body, 'size')
+  if (typeof size !== 'string') return '2K'
+  const text = size.trim().toUpperCase()
+  if (/^[1248]K$/.test(text)) return text
+  const dims = /^(\d+)\s*[X×]\s*(\d+)$/.exec(text)
+  if (!dims) return '2K'
+  const w = Number(dims[1])
+  const h = Number(dims[2])
+  const edge = Math.max(w, h)
+  if (!w || !h || edge > 0xffffffff) return '2K'
+  if (edge <= 1024) return '1K'
+  if (edge <= 2048) return '2K'
+  return edge <= 4096 ? '4K' : '8K'
+}
+
 /** The supported, deterministic subset of GJSON paths (not JavaScript property access). */
 export function readRequestPath(body: unknown, rawPath: string): unknown {
   const path = rawPath.trim()
@@ -248,6 +265,23 @@ class BillingRuntime {
       return { value: node.value, integer: node.integer }
     }
     if (node.kind === 'variable') {
+      if (node.name === 'billing_group') {
+        if (this.context.billingGroup === undefined) {
+          throw new BillingExpressionError({
+            code: 'missing_context',
+            detail: node.name,
+            position: node.start,
+          })
+        }
+        return { value: this.context.billingGroup }
+      }
+      if (node.name === 'image_tier') {
+        return {
+          value:
+            this.context.imageTier ??
+            requestImageTier(this.context.request?.body),
+        }
+      }
       if (node.name === 'image_count') {
         const value = this.context.imageCount ?? 1
         if (!Number.isInteger(value) || value < 1 || value > 128) {
@@ -443,7 +477,13 @@ class BillingRuntime {
             position: node.start,
           })
         }
-        return { value: readRequestPath(this.context.request.body, path) }
+        const value = readRequestPath(this.context.request.body, path)
+        return {
+          value:
+            path.trim() === 'service_tier' && typeof value === 'string'
+              ? value.trim().toLowerCase()
+              : value,
+        }
       }
       case 'header': {
         const name = this.string(args[0]).trim().toLowerCase()

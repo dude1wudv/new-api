@@ -30,6 +30,7 @@ import {
   getCurrentTimePricingTiers,
   parseTiersFromExpr,
   splitBillingExprAndRequestRules,
+  splitGroupPricing,
   tryParseRequestRuleExpr,
   type BillingVar,
   type ParsedTaskTier,
@@ -51,6 +52,7 @@ import {
 import { getTaskPricingDisplayTiers } from './task-matrix-display'
 
 export type DynamicPriceOptions = {
+  selectedGroup?: string
   modelName?: string
   cachePricingMode?: CachePricingMode
   tokenUnit: TokenUnit
@@ -254,17 +256,22 @@ export function formatTaskUsageUnitPrice(
 }
 
 export function getDynamicPricingTiers(
-  model: PricingModel
+  model: PricingModel,
+  selectedGroup?: string
 ): DynamicPricingTier[] {
   if (model.billing_plugin_variants?.length) {
     return model.billing_plugin_variants.flatMap((variant) =>
-      getDynamicPricingTiers(withPluginPricing(model, variant))
+      getDynamicPricingTiers(withPluginPricing(model, variant), selectedGroup)
     )
   }
   if (!isDynamicPricingModel(model)) return []
-  const { billingExpr } = splitBillingExprAndRequestRules(
-    model.billing_expr || ''
-  )
+  const branches = splitGroupPricing(model.billing_expr)
+  let expr = model.billing_expr
+  if (branches) {
+    expr =
+      selectedGroup === branches.group ? branches.override : branches.fallback
+  }
+  const { billingExpr } = splitBillingExprAndRequestRules(expr || '')
   if (isTaskUsagePricingModel(model)) {
     return getTaskPricingDisplayTiers(billingExpr, model.billing_usage_schema)
   }
@@ -498,7 +505,8 @@ export function getDynamicPricingSummary(
   }
   if (!isDynamicPricingModel(model)) return null
 
-  const tiers = getDynamicPricingTiers(model)
+  const selectedGroup = preferredPricingGroup(model, options.selectedGroup)
+  const tiers = getDynamicPricingTiers(model, selectedGroup)
   const isTaskUsage = isTaskUsagePricingModel(model)
   const baseExpression = splitBillingExprAndRequestRules(
     model.billing_expr || ''
@@ -512,6 +520,7 @@ export function getDynamicPricingSummary(
     : (summaryTiers[0] ?? null)
   const priceOptions = {
     ...options,
+    selectedGroup,
     modelName: model.model_name,
     cachePricingMode: getTierCachePricingMode(
       summaryTiers.filter(
@@ -602,6 +611,29 @@ export function getDynamicPricingSummary(
     isTimePricing: timeTiers !== null,
     ...(isMixedBilling ? { isMixedBilling } : {}),
   }
+}
+
+function preferredPricingGroup(
+  model: PricingModel,
+  selectedGroup?: string
+): string | undefined {
+  const groups = model.enable_groups ?? []
+  if (selectedGroup && groups.includes(selectedGroup)) return selectedGroup
+  const ratios = model.group_ratio ?? {}
+  let best: string | undefined
+  let bestRatio = Number.POSITIVE_INFINITY
+  for (const group of groups) {
+    const ratio = ratios[group]
+    if (
+      typeof ratio === 'number' &&
+      Number.isFinite(ratio) &&
+      ratio < bestRatio
+    ) {
+      best = group
+      bestRatio = ratio
+    }
+  }
+  return best ?? groups[0]
 }
 
 export function getCardExamplePrice(

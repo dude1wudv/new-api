@@ -142,7 +142,9 @@ function tokenTier(
     if (
       input.kind === 'variable' &&
       input.name !== 'len' &&
-      input.name !== 'image_count'
+      input.name !== 'image_count' &&
+      input.name !== 'billing_group' &&
+      input.name !== 'image_tier'
     ) {
       variable = input.name
     } else {
@@ -179,6 +181,18 @@ function tokenTier(
   }
   if (Object.keys(prices).length === 0) return null
   return { label: node.args[0].value, conditions, prices }
+}
+
+export function imageTierCondition(node: ExpressionNode): string | null {
+  return node.kind === 'binary' &&
+    node.operator === '==' &&
+    node.left.kind === 'variable' &&
+    node.left.name === 'image_tier' &&
+    node.right.kind === 'literal' &&
+    typeof node.right.value === 'string' &&
+    /^[1248]K$/.test(node.right.value)
+    ? node.right.value
+    : null
 }
 
 /** Legacy token summary contract: ordered linear chain, never a minimum or partial price extraction. */
@@ -227,6 +241,25 @@ export function readTokenTierChain(node: ExpressionNode): TokenTier[] | null {
         )
       }
     }
+  }
+  if (node.kind === 'conditional' && imageTierCondition(node.condition)) {
+    const matched = new Map<string, TokenTier>()
+    let current: ExpressionNode = node
+    while (current.kind === 'conditional') {
+      const size = imageTierCondition(current.condition)
+      const tier = tokenTier(current.yes, [])
+      if (!size || matched.has(size) || tier?.billingUnit !== 'request') {
+        return null
+      }
+      matched.set(size, tier)
+      current = current.no
+    }
+    const other = tokenTier(current, [])
+    if (other?.billingUnit !== 'request') return null
+    return ['1K', '2K', '4K', '8K'].map((size) => ({
+      ...(matched.get(size) ?? other),
+      conditionText: size,
+    }))
   }
   const tiers: TokenTier[] = []
   let remaining = node

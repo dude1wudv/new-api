@@ -46,6 +46,7 @@ const PROBE_LABELS = {
   p: 'Billable input tokens',
   c: 'Billable output tokens',
   len: 'Full input length',
+  image_tier: 'Image',
 } as const
 
 export function BillingTimeProbeFields(props: {
