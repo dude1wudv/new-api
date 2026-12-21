@@ -8,9 +8,12 @@ import (
 )
 
 type RequestInput struct {
-	Headers map[string]string
-	Body    []byte
-	Usage   map[string]any
+	// BillingGroup is selected by routing and cannot be set by the client.
+	BillingGroup string
+	ImageTier    string
+	Headers      map[string]string
+	Body         []byte
+	Usage        map[string]any
 	// ImageCount is a validated billing quantity, separate from the frozen
 	// request's n. Settlement can replace it with the actual returned count.
 	ImageCount *int

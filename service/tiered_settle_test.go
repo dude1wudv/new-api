@@ -344,6 +344,46 @@ func (s *recordingBillingSettler) ReserveBeforeSubmit(targetQuota int) error {
 	return s.Reserve(targetQuota)
 }
 
+func TestTieredRouteChangeAndImageSize(t *testing.T) {
+	const expression = `(billing_group == "special" ? tier("special", p * 4 + c * 10) : tier("regular", p * 2 + c * 10)) * (param("service_tier") == "priority" ? 2.5 : 1)`
+	billing := &recordingBillingSettler{preConsumedQuota: 500}
+	info := &relaycommon.RelayInfo{
+		Billing:    billing,
+		UsingGroup: "special",
+		BillingRequestInput: &billingexpr.RequestInput{
+			BillingGroup: "regular",
+			Body:         []byte(`{"service_tier":"priority","billing_group":"regular"}`),
+		},
+		PriceData: types.PriceData{GroupRatioInfo: types.GroupRatioInfo{GroupRatio: 0.2}},
+		TieredBillingSnapshot: &billingexpr.BillingSnapshot{
+			BillingMode: "tiered_expr", ExprString: expression, ExprHash: billingexpr.ExprHashString(expression),
+			GroupRatio: 0.2, QuotaPerUnit: 500000, EstimatedPromptTokens: 1000,
+			EstimatedQuotaBeforeGroup: 2500, EstimatedQuotaAfterGroup: 500,
+		},
+	}
+	require.Nil(t, PrepareTieredBillingForSelectedGroup(nil, info))
+	require.Equal(t, []int{1000}, billing.reserveTargets)
+	ok, quota, result := TryTieredSettle(info, billingexpr.TokenParams{P: 1000, C: 100, Len: 1000})
+	require.True(t, ok)
+	require.NotNil(t, result)
+	assert.Equal(t, 1250, quota)
+
+	const images = `(image_tier == "1K" ? tier("small", fixed(0.05)) : image_tier == "2K" ? tier("medium", fixed(0.07)) : tier("large", fixed(0.1))) * image_count`
+	count := 2
+	snap := &billingexpr.BillingSnapshot{BillingMode: "tiered_expr", ExprString: images, ExprHash: billingexpr.ExprHashString(images), QuotaPerUnit: 500000}
+	input := &billingexpr.RequestInput{ImageCount: &count, ImageTier: billingexpr.ImageSizeTier("1024x1536")}
+	require.NoError(t, refreshTieredEstimate(snap, *input, 1))
+	assert.Equal(t, 70000, snap.EstimatedQuotaAfterGroup)
+	info = &relaycommon.RelayInfo{TieredBillingSnapshot: snap, BillingRequestInput: input, BillingOutputImageTier: billingexpr.ImageSizeTier("3840x2160")}
+	info.UpdateImageCount(1)
+	ok, quota, result = TryTieredSettle(info, billingexpr.TokenParams{})
+	require.True(t, ok)
+	require.NotNil(t, result)
+	assert.Equal(t, 50000, quota)
+	assert.Equal(t, "1K", billingexpr.ImageSizeTier("1024x1024"))
+	assert.Empty(t, billingexpr.ImageSizeTier("0x4096"))
+}
+
 func TestPrepareTieredBillingForSelectedGroupUpdatesReservation(t *testing.T) {
 	const expr = `tier("base", p)`
 	billing := &recordingBillingSettler{preConsumedQuota: 50_000}

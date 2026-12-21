@@ -21,6 +21,7 @@ func PrepareImageBillingForRequest(c *gin.Context, info *relaycommon.RelayInfo, 
 		return types.NewErrorWithStatusCode(fmt.Errorf("image_count must be an integer between 1 and %d", dto.MaxImageN), types.ErrorCodeInvalidRequest, http.StatusBadRequest, types.ErrOptionWithSkipRetry())
 	}
 	info.ImageRequestCount = count
+	info.BillingOutputImageTier = ""
 	var quota int
 	var err error
 	if snap := info.TieredBillingSnapshot; snap != nil && snap.BillingMode == "tiered_expr" {
@@ -33,26 +34,8 @@ func PrepareImageBillingForRequest(c *gin.Context, info *relaycommon.RelayInfo, 
 			request = *info.BillingRequestInput
 		}
 		request.ImageCount = &count
-		cost, trace, runErr := billingexpr.RunExprByHashWithRequest(snap.ExprString, snap.ExprHash, billingexpr.TokenParams{
-			P: float64(snap.EstimatedPromptTokens), C: float64(snap.EstimatedCompletionTokens), Len: float64(snap.EstimatedPromptTokens),
-		}, request)
-		if runErr != nil {
-			return types.NewErrorWithStatusCode(runErr, types.ErrorCodeModelPriceError, http.StatusBadRequest, types.ErrOptionWithSkipRetry())
-		}
-		beforeGroup := cost / 1_000_000 * snap.QuotaPerUnit
-		if trace.BillingUnit != billingexpr.BillingUnitRequest && snap.PreConsumeMultiplier != 0 {
-			beforeGroup *= snap.PreConsumeMultiplier
-		}
-		quota, err = billingexpr.QuotaRoundStrict(beforeGroup * info.PriceData.GroupRatioInfo.GroupRatio)
-		if err == nil {
-			snap.EstimatedImageCount = trace.ImageCount
-			snap.EstimatedQuotaBeforeGroup = beforeGroup
-			snap.EstimatedQuotaAfterGroup = quota
-			snap.EstimatedTier = trace.MatchedTier
-			snap.EstimatedBillingUnit = trace.BillingUnit
-			snap.EstimatedFixedPrice = trace.FixedPrice
-			snap.GroupRatio = info.PriceData.GroupRatioInfo.GroupRatio
-		}
+		err = refreshTieredEstimate(snap, request, info.PriceData.GroupRatioInfo.GroupRatio)
+		quota = snap.EstimatedQuotaAfterGroup
 	} else {
 		quantity := 1
 		if info.PriceData.UsePrice {

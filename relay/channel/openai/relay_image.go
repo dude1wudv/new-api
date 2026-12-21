@@ -10,6 +10,7 @@ import (
 
 	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/logger"
+	"github.com/QuantumNous/new-api/pkg/billingexpr"
 	relaycommon "github.com/QuantumNous/new-api/relay/common"
 	"github.com/QuantumNous/new-api/relay/helper"
 	"github.com/QuantumNous/new-api/relaykit/dto"
@@ -40,7 +41,7 @@ func OpenaiImageHandler(c *gin.Context, info *relaycommon.RelayInfo, resp *http.
 		return nil, types.WithOpenAIError(*oaiError, resp.StatusCode)
 	}
 
-	info.UpdateImageCount(openaiImageResponseCount(responseBody))
+	applyImageBillingOutput(info, responseBody)
 
 	// 写入新的 response body
 	service.IOCopyBytesGracefully(c, resp, responseBody)
@@ -48,6 +49,27 @@ func OpenaiImageHandler(c *gin.Context, info *relaycommon.RelayInfo, resp *http.
 	normalizeOpenAIUsage(&usageResp.Usage)
 	applyUsagePostProcessing(info, &usageResp.Usage, responseBody)
 	return &usageResp.Usage, nil
+}
+
+func applyImageBillingOutput(info *relaycommon.RelayInfo, body []byte) {
+	count := openaiImageResponseCount(body)
+	info.UpdateImageCount(count)
+	if count == 0 || info.BillingRequestInput == nil || info.BillingRequestInput.ImageTier == "" {
+		return
+	}
+	tier := billingexpr.ImageSizeTier(ojson.GetBytesNoCopy(body, "size").String())
+	data := ojson.GetBytesNoCopy(body, "data")
+	observe := func(item ojson.Result) {
+		if openaiImageDataHasField(item, "url") || openaiImageDataHasField(item, "b64_json") {
+			tier = max(tier, billingexpr.ImageSizeTier(item.Get("size").String()))
+		}
+	}
+	if data.IsObject() {
+		observe(data)
+	} else if data.IsArray() {
+		data.ForEach(func(_, item ojson.Result) bool { observe(item); return true })
+	}
+	info.BillingOutputImageTier = tier
 }
 
 // openaiImageResponseCount counts billable images in an OpenAI-format image
@@ -161,6 +183,7 @@ func OpenaiImageStreamHandler(c *gin.Context, info *relaycommon.RelayInfo, resp 
 			}
 			if chunk.Type == "image_generation.completed" || chunk.Type == "image_edit.completed" {
 				completedImages++
+				info.BillingOutputImageTier = max(info.BillingOutputImageTier, billingexpr.ImageSizeTier(ojson.GetBytesNoCopy(raw, "size").String()))
 			}
 		}
 		if err := writeOpenaiImageStreamChunk(c, raw); err != nil {
@@ -277,7 +300,7 @@ func openaiImageJSONAsStreamHandler(c *gin.Context, info *relaycommon.RelayInfo,
 	normalizeOpenAIUsage(&usageResp.Usage)
 	applyUsagePostProcessing(info, &usageResp.Usage, responseBody)
 
-	info.UpdateImageCount(openaiImageResponseCount(responseBody))
+	applyImageBillingOutput(info, responseBody)
 
 	helper.SetEventStreamHeaders(c)
 	c.Status(http.StatusOK)
