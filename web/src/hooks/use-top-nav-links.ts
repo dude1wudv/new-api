@@ -55,8 +55,11 @@ export function useTopNavLinks(): TopNavLink[] {
     )
   }, [status])
 
-  // Documentation link (may be external)
-  const docsLink: string | undefined = status?.docs_link as string | undefined
+  // Documentation link (ignore legacy upstream default docs.newapi.pro)
+  const rawDocsLink = (
+    (status?.docs_link as string | undefined) || ''
+  ).trim()
+  const docsLink = rawDocsLink.includes('docs.newapi.pro') ? '' : rawDocsLink
 
   const isAuthed = !!auth?.user
 
@@ -86,13 +89,13 @@ export function useTopNavLinks(): TopNavLink[] {
     links.push({ title: t('Rankings'), href: '/rankings', requiresAuth })
   }
 
-  // Docs (supports external links)
-  if (modules?.docs !== false) {
-    if (docsLink) {
-      links.push({ title: t('Docs'), href: docsLink, external: true })
-    } else {
-      links.push({ title: t('Docs'), href: '/docs' })
-    }
+  // Docs (only show when a custom lab docs link is configured)
+  if (modules?.docs !== false && docsLink) {
+    links.push({
+      title: t('Docs'),
+      href: docsLink,
+      external: docsLink.startsWith('http'),
+    })
   }
 
   // About

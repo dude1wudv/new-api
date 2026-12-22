@@ -17,97 +17,164 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 import { useQuery } from '@tanstack/react-query'
-import { Construction } from 'lucide-react'
+import { Link } from '@tanstack/react-router'
+import {
+  CircuitBoard,
+  Cpu,
+  ExternalLink,
+  Radiation,
+  ShieldCheck,
+} from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 
 import { PublicLayout } from '@/components/layout'
 import { RichContent } from '@/components/rich-content'
+import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
+import { useSystemConfig } from '@/hooks/use-system-config'
+import { DEFAULT_LOGO, DEFAULT_SYSTEM_NAME } from '@/lib/constants'
 import { isHttpUrl, isLikelyHtml } from '@/lib/content-format'
 import { requireServerSuccess } from '@/lib/server-error-message'
 
 import { getAboutContent } from './api'
 
+const PROFESSOR_HOMEPAGE_URL = 'https://gr.xjtu.edu.cn/yang.li/'
+const CURRENT_YEAR = new Date().getFullYear()
+
 function EmptyAboutState() {
   const { t } = useTranslation()
-  const currentYear = new Date().getFullYear()
+  const { systemName, logo } = useSystemConfig()
+  const displayName = systemName || DEFAULT_SYSTEM_NAME
+  const displayLogo = logo || DEFAULT_LOGO
+
+  const researchPillars = [
+    {
+      icon: <Radiation className='size-5 text-amber-500' />,
+      title: t('about.lab.pillar1.title'),
+      desc: t('about.lab.pillar1.desc'),
+    },
+    {
+      icon: <Cpu className='size-5 text-blue-500' />,
+      title: t('about.lab.pillar2.title'),
+      desc: t('about.lab.pillar2.desc'),
+    },
+    {
+      icon: <CircuitBoard className='size-5 text-emerald-500' />,
+      title: t('about.lab.pillar3.title'),
+      desc: t('about.lab.pillar3.desc'),
+    },
+  ]
 
   return (
-    <div className='flex min-h-[60vh] items-center justify-center p-8'>
-      <div className='max-w-2xl space-y-6 text-center'>
-        <div className='flex justify-center'>
-          <Construction className='text-muted-foreground h-24 w-24' />
+    <div className='mx-auto flex max-w-4xl flex-col gap-8 px-4 py-12 md:py-16'>
+      {/* Lab identity hero card */}
+      <div className='border-border/60 bg-card/85 relative overflow-hidden rounded-3xl border p-6 shadow-xs md:p-10'>
+        <div
+          aria-hidden='true'
+          className='pointer-events-none absolute -top-24 -right-24 size-64 rounded-full opacity-20 blur-3xl dark:opacity-15'
+          style={{ background: 'oklch(0.75 0.16 78)' }}
+        />
+        <div className='relative flex flex-col gap-5'>
+          <div className='flex items-center gap-3.5'>
+            <img
+              src={displayLogo}
+              alt={displayName}
+              className='size-12 rounded-xl object-contain'
+            />
+            <div>
+              <p className='text-primary font-mono text-xs font-medium tracking-wider uppercase'>
+                {t('about.lab.affiliation')}
+              </p>
+              <h1 className='text-2xl font-bold tracking-tight md:text-3xl'>
+                {displayName}
+              </h1>
+            </div>
+          </div>
+
+          <p className='text-muted-foreground max-w-2xl text-sm leading-relaxed md:text-base'>
+            {t('about.lab.intro')}
+          </p>
+
+          <div className='flex flex-wrap items-center gap-3 pt-1'>
+            <Button
+              variant='default'
+              nativeButton={false}
+              className='rounded-lg'
+              render={
+                <a
+                  href={PROFESSOR_HOMEPAGE_URL}
+                  target='_blank'
+                  rel='noopener noreferrer'
+                />
+              }
+            >
+              <span>{t('about.lab.supervisorButton')}</span>
+              <ExternalLink className='ml-1.5 size-3.5' />
+            </Button>
+            <Button
+              variant='outline'
+              nativeButton={false}
+              className='rounded-lg'
+              render={<Link to='/pricing' />}
+            >
+              {t('Model Pricing')}
+            </Button>
+          </div>
         </div>
-        <div className='space-y-2'>
-          <h2 className='text-2xl font-bold'>{t('No About Content Set')}</h2>
-          <p className='text-muted-foreground'>
-            {t(
-              'The administrator has not configured any about content yet. You can set it in the settings page, supporting HTML or URL.'
-            )}
+      </div>
+
+      {/* Research pillars */}
+      <div className='grid gap-4 md:grid-cols-3'>
+        {researchPillars.map((pillar) => (
+          <div
+            key={pillar.title}
+            className='border-border/60 bg-card/70 flex flex-col gap-3 rounded-2xl border p-5'
+          >
+            <div className='border-border/50 bg-muted/50 flex size-10 items-center justify-center rounded-xl border'>
+              {pillar.icon}
+            </div>
+            <h2 className='text-sm font-semibold'>{pillar.title}</h2>
+            <p className='text-muted-foreground text-xs leading-relaxed'>
+              {pillar.desc}
+            </p>
+          </div>
+        ))}
+      </div>
+
+      {/* Lab usage etiquette */}
+      <div className='border-border/60 bg-muted/25 flex items-start gap-3 rounded-2xl border px-5 py-4'>
+        <ShieldCheck className='text-primary mt-0.5 size-5 shrink-0' />
+        <div className='space-y-1 text-xs leading-relaxed'>
+          <p className='text-foreground font-medium'>
+            {t('about.lab.rulesTitle')}
           </p>
+          <p className='text-muted-foreground'>{t('about.lab.rulesDesc')}</p>
         </div>
-        <div className='space-y-4 text-sm'>
-          <p>
-            {t('New API Project Repository:')}{' '}
-            <a
-              href='https://github.com/QuantumNous/new-api'
-              target='_blank'
-              rel='noopener noreferrer'
-              className='text-primary hover:underline'
-            >
-              {t('https://github.com/QuantumNous/new-api')}
-            </a>
-          </p>
-          <p className='text-muted-foreground'>
-            <a
-              href='https://github.com/QuantumNous/new-api'
-              target='_blank'
-              rel='noopener noreferrer'
-              className='text-primary hover:underline'
-            >
-              {t('NewAPI')}
-            </a>{' '}
-            © {currentYear}{' '}
-            <a
-              href='https://github.com/QuantumNous'
-              target='_blank'
-              rel='noopener noreferrer'
-              className='text-primary hover:underline'
-            >
-              {t('QuantumNous')}
-            </a>{' '}
-            {t('| Based on')}{' '}
-            <a
-              href='https://github.com/songquanpeng/one-api'
-              target='_blank'
-              rel='noopener noreferrer'
-              className='text-primary hover:underline'
-            >
-              {t('One API')}
-            </a>{' '}
-            © 2023{' '}
-            <a
-              href='https://github.com/songquanpeng'
-              target='_blank'
-              rel='noopener noreferrer'
-              className='text-primary hover:underline'
-            >
-              {t('JustSong')}
-            </a>
-          </p>
-          <p className='text-muted-foreground'>
-            {t('This project must be used in compliance with the')}{' '}
-            <a
-              href='https://github.com/QuantumNous/new-api/blob/main/LICENSE'
-              target='_blank'
-              rel='noopener noreferrer'
-              className='text-primary hover:underline'
-            >
-              {t('AGPL v3.0 License')}
-            </a>
-            .
-          </p>
-        </div>
+      </div>
+
+      {/* Consolidated AGPLv3 open-source engine attribution (only in About footer) */}
+      <div className='border-border/40 text-muted-foreground/55 space-y-1.5 border-t pt-6 text-center text-xs'>
+        <p>
+          {t('about.lab.ossAttributionPrefix')}{' '}
+          <a
+            href='https://github.com/QuantumNous/new-api'
+            target='_blank'
+            rel='noopener noreferrer'
+            className='hover:text-foreground underline underline-offset-2 transition-colors'
+          >
+            New API
+          </a>{' '}
+          (© {CURRENT_YEAR} QuantumNous ·{' '}
+          <a
+            href='https://github.com/QuantumNous/new-api/blob/main/LICENSE'
+            target='_blank'
+            rel='noopener noreferrer'
+            className='hover:text-foreground underline underline-offset-2 transition-colors'
+          >
+            AGPL v3.0
+          </a>
+          ). Frontend design and development by New API contributors.
+        </p>
       </div>
     </div>
   )

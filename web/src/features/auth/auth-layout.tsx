@@ -26,36 +26,60 @@ type AuthLayoutProps = {
   children: React.ReactNode
 }
 
-export function AuthLayout({ children }: AuthLayoutProps) {
+export function AuthLayout(props: AuthLayoutProps) {
   const { t } = useTranslation()
   const { systemName, logo, loading } = useSystemConfig()
 
   return (
-    <div className='relative grid h-svh max-w-none'>
+    <div className='relative grid min-h-svh max-w-none overflow-hidden'>
+      {/* Wafer grid + subtle cobalt/gold ambient wash */}
+      <div
+        aria-hidden='true'
+        className='pointer-events-none absolute inset-0 -z-10 opacity-25 dark:opacity-[0.14]'
+        style={{
+          background: [
+            'radial-gradient(ellipse 50% 42% at 22% 18%, oklch(0.55 0.17 254 / 65%) 0%, transparent 72%)',
+            'radial-gradient(ellipse 42% 38% at 82% 80%, oklch(0.76 0.16 78 / 50%) 0%, transparent 72%)',
+          ].join(', '),
+        }}
+      />
+      <div
+        aria-hidden='true'
+        className='pointer-events-none absolute inset-0 -z-10 bg-[linear-gradient(to_right,var(--border)_1px,transparent_1px),linear-gradient(to_bottom,var(--border)_1px,transparent_1px)] [mask-image:radial-gradient(ellipse_65%_55%_at_50%_40%,black_25%,transparent_100%)] bg-[size:3.5rem_3.5rem] opacity-[0.14] dark:opacity-[0.08]'
+      />
+
       <Link
         to='/'
-        className='absolute top-4 left-4 z-10 flex items-center gap-2 transition-opacity hover:opacity-80 sm:top-8 sm:left-8'
+        className='absolute top-4 left-4 z-10 flex items-center gap-2.5 transition-opacity hover:opacity-85 sm:top-8 sm:left-8'
       >
-        <div className='relative h-8 w-8'>
+        <div className='relative size-9 shrink-0'>
           {loading ? (
-            <Skeleton className='absolute inset-0 rounded-full' />
+            <Skeleton className='absolute inset-0 rounded-lg' />
           ) : (
             <img
               src={logo}
               alt={t('Logo')}
-              className='h-8 w-8 rounded-full object-cover'
+              className='size-9 rounded-lg object-contain'
             />
           )}
         </div>
         {loading ? (
-          <Skeleton className='h-6 w-24' />
+          <Skeleton className='h-6 w-28' />
         ) : (
-          <h1 className='text-xl font-medium'>{systemName}</h1>
+          <div className='flex flex-col leading-tight'>
+            <h1 className='text-base font-semibold tracking-tight sm:text-lg'>
+              {systemName}
+            </h1>
+            <span className='text-muted-foreground font-mono text-[10px] tracking-wider uppercase'>
+              {t('auth.labSubtitle')}
+            </span>
+          </div>
         )}
       </Link>
-      <div className='container flex items-center pt-16 sm:pt-0'>
+
+      <div className='container flex items-center pt-20 sm:pt-0'>
         <div className='mx-auto flex w-full flex-col justify-center space-y-2 px-4 py-8 sm:w-[480px] sm:p-8'>
-          {children}
+          {props.children}
         </div>
       </div>
     </div>

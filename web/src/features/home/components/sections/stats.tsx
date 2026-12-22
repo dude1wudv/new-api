@@ -16,113 +16,78 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { useRef, useEffect, useCallback } from 'react'
+import { Activity, Clock, Layers, ShieldCheck } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 
-interface CounterProps {
-  end: number
-  suffix?: string
-  prefix?: string
-  duration?: number
-  decimals?: number
-}
-
-function Counter(props: CounterProps) {
-  const { end, suffix = '', prefix = '', duration = 1600, decimals = 0 } = props
-  const ref = useRef<HTMLSpanElement>(null)
-  const startedRef = useRef(false)
-
-  const formatValue = useCallback(
-    (v: number) =>
-      decimals > 0 ? v.toFixed(decimals) : Math.round(v).toLocaleString(),
-    [decimals]
-  )
-
-  const animate = useCallback(() => {
-    const el = ref.current
-    if (!el) return
-    const start = performance.now()
-    const step = (now: number) => {
-      const progress = Math.min((now - start) / duration, 1)
-      const eased = 1 - Math.pow(1 - progress, 3)
-      el.textContent = `${prefix}${formatValue(eased * end)}${suffix}`
-      if (progress < 1) requestAnimationFrame(step)
-    }
-    requestAnimationFrame(step)
-  }, [end, duration, prefix, suffix, formatValue])
-
-  useEffect(() => {
-    const el = ref.current
-    if (!el) return
-
-    const mq = window.matchMedia('(prefers-reduced-motion: reduce)')
-    if (mq.matches) {
-      el.textContent = `${prefix}${formatValue(end)}${suffix}`
-      return
-    }
-
-    const observer = new IntersectionObserver(
-      ([entry]) => {
-        if (entry.isIntersecting && !startedRef.current) {
-          startedRef.current = true
-          animate()
-          observer.unobserve(el)
-        }
-      },
-      { threshold: 0.5 }
-    )
-
-    observer.observe(el)
-    return () => observer.disconnect()
-  }, [animate, end, prefix, suffix, formatValue])
-
-  return (
-    <span ref={ref} className='tabular-nums'>
-      {prefix}0{suffix}
-    </span>
-  )
-}
+import { cn } from '@/lib/utils'
 
 interface StatsProps {
   className?: string
 }
 
-interface StatItem {
-  end: number
-  suffix: string
-  label: string
-  decimals?: number
-}
-
-export function Stats(_props: StatsProps) {
+export function Stats(props: StatsProps) {
   const { t } = useTranslation()
 
-  const stats: StatItem[] = [
-    { end: 50, suffix: '+', label: t('upstream services integrated') },
-    { end: 100, suffix: '+', label: t('model billing support') },
-    { end: 50, suffix: '+', label: t('compatible API routes') },
-    { end: 10, suffix: '+', label: t('scheduling controls') },
+  const telemetryItems = [
+    {
+      value: '0 SEU',
+      label: t('home.stats.seuLabel'),
+      hint: t('home.stats.seuHint'),
+      icon: (
+        <ShieldCheck className='size-4 text-emerald-600 dark:text-emerald-400' />
+      ),
+    },
+    {
+      value: 'TMR ×3',
+      label: t('home.stats.tmrLabel'),
+      hint: t('home.stats.tmrHint'),
+      icon: <Layers className='size-4 text-blue-600 dark:text-blue-400' />,
+    },
+    {
+      value: 'OpenAI · Claude · Gemini',
+      label: t('home.stats.protocolLabel'),
+      hint: t('home.stats.protocolHint'),
+      icon: <Activity className='size-4 text-amber-600 dark:text-amber-400' />,
+    },
+    {
+      value: '24/7',
+      label: t('home.stats.beamlineLabel'),
+      hint: t('home.stats.beamlineHint'),
+      icon: <Clock className='size-4 text-violet-600 dark:text-violet-400' />,
+    },
   ]
 
   return (
-    <div className='border-border/40 bg-muted/10 relative z-10 border-y'>
-      <div className='mx-auto max-w-6xl px-6 py-10 md:py-12'>
-        <div className='grid grid-cols-2 gap-8 md:grid-cols-4 md:gap-12'>
-          {stats.map((s) => (
+    <section
+      aria-label={t('home.stats.sectionLabel')}
+      className={cn(
+        'border-border/50 bg-muted/20 relative z-10 border-y',
+        props.className
+      )}
+    >
+      <div className='mx-auto max-w-6xl px-6 py-9 md:py-11'>
+        <div className='grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4 lg:gap-8'>
+          {telemetryItems.map((item) => (
             <div
-              key={s.label}
-              className='flex flex-col items-center text-center'
+              key={item.value}
+              className='border-border/50 bg-card/70 flex flex-col gap-1.5 rounded-xl border px-4 py-3.5 backdrop-blur-xs'
             >
-              <span className='text-2xl font-bold tracking-tight md:text-3xl'>
-                <Counter end={s.end} suffix={s.suffix} decimals={s.decimals} />
+              <div className='flex items-center justify-between gap-2'>
+                <span className='font-mono text-lg font-bold tracking-tight tabular-nums sm:text-xl'>
+                  {item.value}
+                </span>
+                {item.icon}
+              </div>
+              <span className='text-foreground/90 text-xs font-medium'>
+                {item.label}
               </span>
-              <span className='text-muted-foreground mt-1.5 text-xs'>
-                {s.label}
+              <span className='text-muted-foreground text-[11px] leading-relaxed'>
+                {item.hint}
               </span>
             </div>
           ))}
         </div>
       </div>
-    </div>
+    </section>
   )
 }
