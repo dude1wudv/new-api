@@ -166,12 +166,12 @@ export function Footer(props: FooterProps) {
             />
             <div className='border-border/60 text-muted-foreground/60 flex w-full flex-wrap items-center justify-center gap-x-3 gap-y-1 border-t pt-4 text-xs sm:w-auto sm:justify-end sm:border-t-0 sm:border-l sm:pt-0 sm:pl-5'>
               <LegalLinks />
-              <Link
-                to='/about'
+              <a
+                href='/about'
                 className='hover:text-foreground transition-colors'
               >
                 {t('footer.lab.aboutVault')}
-              </Link>
+              </a>
             </div>
           </div>
         </div>
