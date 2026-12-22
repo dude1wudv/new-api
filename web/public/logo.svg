@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <defs>
+    <linearGradient id="dieBg" x1="8" y1="8" x2="56" y2="56" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1E40AF" />
+      <stop offset="55%" stop-color="#172554" />
+      <stop offset="100%" stop-color="#0F172A" />
+    </linearGradient>
+    <linearGradient id="goldWire" x1="16" y1="14" x2="48" y2="50" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FDE68A" />
+      <stop offset="50%" stop-color="#F59E0B" />
+      <stop offset="100%" stop-color="#D97706" />
+    </linearGradient>
+    <linearGradient id="ionBeam" x1="12" y1="12" x2="36" y2="30" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#38BDF8" stop-opacity="0" />
+      <stop offset="65%" stop-color="#38BDF8" />
+      <stop offset="100%" stop-color="#FEF08A" />
+    </linearGradient>
+  </defs>
+
+  <!-- QFP chip pins -->
+  <g stroke="url(#goldWire)" stroke-width="2.6" stroke-linecap="round">
+    <line x1="22" y1="4" x2="22" y2="10" />
+    <line x1="32" y1="4" x2="32" y2="10" />
+    <line x1="42" y1="4" x2="42" y2="10" />
+    <line x1="22" y1="54" x2="22" y2="60" />
+    <line x1="32" y1="54" x2="32" y2="60" />
+    <line x1="42" y1="54" x2="42" y2="60" />
+    <line x1="4" y1="22" x2="10" y2="22" />
+    <line x1="4" y1="32" x2="10" y2="32" />
+    <line x1="4" y1="42" x2="10" y2="42" />
+    <line x1="54" y1="22" x2="60" y2="22" />
+    <line x1="54" y1="32" x2="60" y2="32" />
+    <line x1="54" y1="42" x2="60" y2="42" />
+  </g>
+
+  <!-- Silicon die package -->
+  <rect x="10" y="10" width="44" height="44" rx="11" fill="url(#dieBg)" stroke="#3B82F6" stroke-opacity="0.45" stroke-width="1.5" />
+
+  <!-- Subtle wafer routing traces -->
+  <path d="M16 20H20L23 23M48 44H44L41 41M16 44H21L24 41M48 20H43L40 23" stroke="#60A5FA" stroke-opacity="0.28" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" />
+
+  <!-- Hexagonal Rad-Hard Vault Shield -->
+  <path d="M32 16L45 23.5V38.5L32 46L19 38.5V23.5L32 16Z" fill="#0B132B" fill-opacity="0.65" stroke="url(#goldWire)" stroke-width="2.4" stroke-linejoin="round" />
+
+  <!-- Inner Token Core + Stylized L / Wafer Vault Lock -->
+  <circle cx="32" cy="31" r="6.8" fill="url(#goldWire)" fill-opacity="0.16" stroke="url(#goldWire)" stroke-width="1.8" />
+  <path d="M29.6 26.8V34.6H35.2" stroke="#FEF3C7" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" />
+
+  <!-- Deflected Heavy-Ion Particle Track -->
+  <path d="M13 15L22.5 22.2" stroke="url(#ionBeam)" stroke-width="2" stroke-linecap="round" />
+  <circle cx="22.8" cy="22.4" r="2.2" fill="#FEF08A" />
+</svg>

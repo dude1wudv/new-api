@@ -27,7 +27,12 @@ export const THEME_PRESETS = [
   {
     value: 'default',
     name: 'Default',
-    swatches: ['oklch(0.72 0.18 250)', 'oklch(0.7 0.12 280)'],
+    swatches: ['oklch(0.505 0.168 254)', 'oklch(0.735 0.158 76)'],
+  },
+  {
+    value: 'rad-hard-vault',
+    name: 'Rad-Hard Vault',
+    swatches: ['oklch(0.205 0.02 258)', 'oklch(0.795 0.152 80)'],
   },
   {
     // Inspired by Anthropic's official brand language: warm cream canvas
