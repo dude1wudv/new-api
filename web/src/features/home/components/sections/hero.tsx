@@ -185,7 +185,7 @@ export function Hero(props: HeroProps) {
                   variant='outline'
                   nativeButton={false}
                   className='border-border/60 hover:border-border hover:bg-muted/50 h-11 rounded-lg px-5 text-sm font-medium'
-                  render={<Link to='/tokens' />}
+                  render={<Link to='/keys' />}
                 >
                   <KeyRound className='mr-1.5 size-4' />
                   {t('Manage API Keys')}

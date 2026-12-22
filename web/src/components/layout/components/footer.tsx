@@ -129,7 +129,7 @@ export function Footer(props: FooterProps) {
         title: 'footer.lab.vaultTitle',
         links: [
           { text: 'footer.lab.console', href: '/dashboard' },
-          { text: 'footer.lab.tokens', href: '/tokens' },
+          { text: 'footer.lab.tokens', href: '/keys' },
           { text: 'footer.lab.pricing', href: '/pricing' },
         ],
       },
