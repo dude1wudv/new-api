@@ -253,6 +253,8 @@ DeepSeek 官方分组此前出现过上游账号超时和网页响应被当作 A
 
 Chat Completions 和 Responses 的 `deepseek-search`、`deepseek-fetch` 别名会返回原生工具 JSON。可直接传 `query` 或 `url`，也可以让 Sub2API 从最后一条用户消息提取。OpenAI 音频客户端可使用 `/v1/audio/transcriptions` 的 `deepseek-asr`（json、text）或 `/v1/audio/speech` 的 `deepseek-tts`（wav、pcm）。OCR、ASR、TTS 的计费表达式使用 `fixed` 设置上述单位的单价，预留后按实际用量结算。OCR 和 ASR 未回报用量时释放预留。
 
+HK 为这五个工具使用独立的供货渠道。开启 `billing_setting.deepseek_tools_full_price` 后，工具按配置的单价以 1 倍预扣和结算，聊天保留原分组倍率。价格接口中的模型级 `group_ratio` 优先于全局分组倍率。此选项默认关闭。
+
 GPT 服务端视频理解使用同一个令牌和单密钥渠道。向 `POST /v1/files` 提交 multipart 字段 `purpose=user_data` 与 `file`（单个 MP4，最多 32 MiB）。多个分组时可用 `?model=模型名` 明确路由。把返回的 `id` 填入 `POST /v1/responses` 的请求中。
 
 ~~~json

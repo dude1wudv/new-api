@@ -9,6 +9,7 @@ import (
 	"github.com/QuantumNous/new-api/model"
 	"github.com/QuantumNous/new-api/pkg/jsplugin"
 	"github.com/QuantumNous/new-api/service"
+	"github.com/QuantumNous/new-api/setting/billing_setting"
 	"github.com/QuantumNous/new-api/setting/operation_setting"
 	"github.com/QuantumNous/new-api/setting/ratio_setting"
 
@@ -30,6 +31,12 @@ func filterPricingByUsableGroups(pricing []model.Pricing, usableGroup map[string
 		item.EnableGroup = usablePricingGroups(item.EnableGroup, usableGroup)
 		if len(item.EnableGroup) == 0 {
 			continue
+		}
+		if billing_setting.DeepSeekToolsAtFullPrice(item.ModelName) {
+			item.GroupRatio = make(map[string]float64, len(item.EnableGroup))
+			for _, group := range item.EnableGroup {
+				item.GroupRatio[group] = 1
+			}
 		}
 		if !item.OrdinaryPricing {
 			item.OrdinaryPricingGroups = nil
