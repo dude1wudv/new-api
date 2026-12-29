@@ -35,6 +35,7 @@ export type VisualComparison = Origin & {
 }
 export type VisualCondition =
   | VisualComparison
+  | (Origin & { kind: 'holiday' })
   | (Origin & { kind: 'all'; children: VisualCondition[] })
   | (Origin & { kind: 'any'; children: VisualCondition[] })
   | (Origin & { kind: 'not'; child: VisualCondition })
@@ -103,6 +104,9 @@ function readVisualCondition(node: ExpressionNode): VisualCondition | null {
       operator: '==',
       value: size,
     }
+  }
+  if (node.kind === 'call' && node.name === 'holiday') {
+    return { ...identity, kind: 'holiday' }
   }
   if (node.kind === 'unary' && node.operator === '!') {
     const child = readVisualCondition(node.operand)
@@ -289,6 +293,11 @@ function writeVisualCondition(
   source: string,
   issues: VisualBillingIssue[]
 ): string {
+  if (node.kind === 'holiday') {
+    return node.origin?.kind === 'call'
+      ? source.slice(node.origin.start, node.origin.end)
+      : 'holiday("CN")'
+  }
   if (node.kind === 'not') {
     const child = writeVisualCondition(node.child, source, issues)
     if (

@@ -68,6 +68,8 @@ func runProgram(prog *vm.Program, requestRules []RequestRuleTrace, usedVars map[
 		trace.ImageCount = &imageCount
 	}
 
+	// All calendar and clock predicates in this evaluation see the same instant.
+	now := time.Now()
 	env := map[string]any{
 		"billing_group": request.BillingGroup,
 		"image_tier":    request.ImageTier,
@@ -142,11 +144,12 @@ func runProgram(prog *vm.Program, requestRules []RequestRuleTrace, usedVars map[
 			}
 			return strings.Contains(fmt.Sprint(source), substr)
 		},
-		"hour":    func(tz string) int { return timeInZone(tz).Hour() },
-		"minute":  func(tz string) int { return timeInZone(tz).Minute() },
-		"weekday": func(tz string) int { return int(timeInZone(tz).Weekday()) },
-		"month":   func(tz string) int { return int(timeInZone(tz).Month()) },
-		"day":     func(tz string) int { return timeInZone(tz).Day() },
+		"hour":    func(tz string) int { return timeInZone(now, tz).Hour() },
+		"minute":  func(tz string) int { return timeInZone(now, tz).Minute() },
+		"weekday": func(tz string) int { return int(timeInZone(now, tz).Weekday()) },
+		"month":   func(tz string) int { return int(timeInZone(now, tz).Month()) },
+		"day":     func(tz string) int { return timeInZone(now, tz).Day() },
+		"holiday": func(region string) bool { return region == "CN" && chinaHoliday(now) },
 		"max":     math.Max,
 		"min":     math.Min,
 		"abs":     math.Abs,
@@ -165,16 +168,19 @@ func runProgram(prog *vm.Program, requestRules []RequestRuleTrace, usedVars map[
 	return f, trace, nil
 }
 
-func timeInZone(tz string) time.Time {
+func timeInZone(now time.Time, tz string) time.Time {
 	tz = strings.TrimSpace(tz)
 	if tz == "" {
-		return time.Now().UTC()
+		return now.UTC()
+	}
+	if tz == "Asia/Shanghai" {
+		return now.In(shanghai)
 	}
 	loc, err := time.LoadLocation(tz)
 	if err != nil {
-		return time.Now().UTC()
+		return now.UTC()
 	}
-	return time.Now().In(loc)
+	return now.In(loc)
 }
 
 // ImageSizeTier classifies the longest edge. Missing or malformed output
