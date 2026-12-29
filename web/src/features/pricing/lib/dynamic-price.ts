@@ -53,6 +53,7 @@ import { getTaskPricingDisplayTiers } from './task-matrix-display'
 
 export type DynamicPriceOptions = {
   selectedGroup?: string
+  fixedUnitKey?: string
   modelName?: string
   cachePricingMode?: CachePricingMode
   tokenUnit: TokenUnit
@@ -83,6 +84,7 @@ export type DynamicPriceEntry = {
   minValue?: number
   maxValue?: number
   unit: 'token' | BillingUsageUnit | 'request' | 'image'
+  fixedUnitKey?: string
   unitLabel?: string | Record<string, string>
   variable?: BillingVar
   description?: string | Record<string, string>
@@ -131,6 +133,20 @@ export function getTaskUsagePriceUnitLabelKey(
   return 'unit'
 }
 
+export function getFixedUnitKey(endpointTypes?: string[]): string | undefined {
+  if (endpointTypes?.includes('deepseek-tools-ocr')) return 'page'
+  if (endpointTypes?.includes('deepseek-tools-asr')) return '3,600 seconds'
+  if (endpointTypes?.includes('deepseek-tools-tts')) {
+    return '10,000 billable characters (each Chinese character counts as 2)'
+  }
+}
+
+export function getFixedPriceLabels(perImage = false, fixedUnitKey?: string) {
+  if (perImage) return { label: 'Price per image', shortLabel: 'Per image' }
+  if (fixedUnitKey) return { label: 'Price', shortLabel: 'Price', fixedUnitKey }
+  return { label: 'Price per request', shortLabel: 'Per-call' }
+}
+
 export function getDynamicPriceUnitLabelKey(
   entry: DynamicPriceEntry
 ): string | null {
@@ -139,7 +155,7 @@ export function getDynamicPriceUnitLabelKey(
   if (entry.unit === 'credit') return 'credit'
   // Chat token entries also use unit 'token' but keep the 1M-token label.
   if (entry.unit === 'token' && !entry.variable) return '1M token'
-  if (entry.unit === 'request') return 'request'
+  if (entry.unit === 'request') return entry.fixedUnitKey ?? 'request'
   if (entry.unit === 'image') return 'image'
   return null
 }
@@ -311,8 +327,7 @@ export function getDynamicPriceEntries(
       {
         key: 'fixed',
         field: 'fixedPrice',
-        label: tier.imageCount ? 'Price per image' : 'Price per request',
-        shortLabel: tier.imageCount ? 'Per image' : 'Per-call',
+        ...getFixedPriceLabels(Boolean(tier.imageCount), options.fixedUnitKey),
         labelKind: 'i18n',
         value: tier.fixedPrice,
         formatted: formatTaskUsageUnitPrice(tier.fixedPrice, options),
@@ -559,6 +574,7 @@ export function getDynamicPricingSummary(
   const priceOptions = {
     ...options,
     selectedGroup,
+    fixedUnitKey: getFixedUnitKey(model.supported_endpoint_types),
     modelName: model.model_name,
     cachePricingMode: getTierCachePricingMode(
       summaryTiers.filter(

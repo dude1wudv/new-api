@@ -177,7 +177,12 @@ export const ModelCard = memo(function ModelCard(props: ModelCardProps) {
                   )}
                   <span className='flex flex-wrap items-baseline gap-x-1 font-mono text-sm font-semibold tabular-nums'>
                     <span>{entry.formattedRange ?? entry.formatted}</span>
-                    <span className='text-muted-foreground text-xs font-normal whitespace-nowrap'>
+                    <span
+                      className={cn(
+                        'text-muted-foreground text-xs font-normal',
+                        !entry.fixedUnitKey && 'whitespace-nowrap'
+                      )}
+                    >
                       {' '}
                       / {unitLabel}
                     </span>

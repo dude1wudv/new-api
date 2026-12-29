@@ -75,6 +75,7 @@ import {
   formatTaskUsageUnitPrice,
   getDynamicPriceEntries,
   getDynamicPriceUnitLabelKey,
+  getFixedUnitKey,
   getDynamicPricingSummary,
   getDynamicPricingTiers,
   getTaskUsageQuantityUnitLabelKey,
@@ -1217,6 +1218,9 @@ function ProviderGroupPricingSection(
               : dynamicTiers
             const options = {
               modelName: props.model.model_name,
+              fixedUnitKey: getFixedUnitKey(
+                props.model.supported_endpoint_types
+              ),
               tokenUnit: props.tokenUnit,
               showRechargePrice,
               priceRate: props.priceRate,
@@ -1275,6 +1279,12 @@ function ProviderGroupPricingSection(
                               }
                               if (tier.conditionText) {
                                 return `${tier.label}: ${formatBillingCondition(tier.conditionText, t, i18n.language) ?? tier.conditionText}`
+                              }
+                              if (
+                                options.fixedUnitKey &&
+                                tier.label === 'request'
+                              ) {
+                                return t('Default')
                               }
                               return tier.label || t('Default')
                             },
@@ -1513,6 +1523,7 @@ export function ModelDetailsContent(props: ModelDetailsContentProps) {
     baseModel.billing_mode === 'tiered_expr' && Boolean(baseModel.billing_expr)
 
   const branches = splitGroupPricing(baseModel.billing_expr)
+  const fixedUnitKey = getFixedUnitKey(baseModel.supported_endpoint_types)
   const simpleTaskPricing = hasSimpleTaskPricing(baseModel)
   const taskTiers = getTaskPricingDisplayTiers(
     baseModel.billing_expr,
@@ -1569,6 +1580,7 @@ export function ModelDetailsContent(props: ModelDetailsContentProps) {
                     <h4 className='text-sm font-semibold'>{label}</h4>
                     <DynamicPricingBreakdown
                       modelName={baseModel.model_name}
+                      fixedUnitKey={fixedUnitKey}
                       billingExpr={expression}
                     />
                   </div>
@@ -1576,6 +1588,7 @@ export function ModelDetailsContent(props: ModelDetailsContentProps) {
               ) : (
                 <DynamicPricingBreakdown
                   modelName={baseModel.model_name}
+                  fixedUnitKey={fixedUnitKey}
                   billingExpr={baseModel.billing_expr}
                   usageSchema={baseModel.billing_usage_schema}
                   taskPriceOptions={{

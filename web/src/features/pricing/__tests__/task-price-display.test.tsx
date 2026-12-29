@@ -101,30 +101,23 @@ const model: PricingModel = {
 }
 const clients: QueryClient[] = []
 
-it.each(videoCases)(
-  'shows $model generation rates on cards and cells and separate fixed fees in group details',
-  ({ model: name, expression, schema, prices }) => {
-    vi.spyOn(api, 'get').mockResolvedValue({ data: { data: { groups: [] } } })
-    const client = new QueryClient({
-      defaultOptions: { queries: { retry: false } },
-    })
-    clients.push(client)
-    const video = {
-      ...model,
-      model_name: name,
-      billing_expr: expression,
-      billing_usage_schema: schema,
-    }
-    render(
-      <QueryClientProvider client={client}>
-        <div data-testid='card'>
-          <ModelCard model={video} onClick={vi.fn()} />
-        </div>
-        <div data-testid='cell'>
-          <ModelPriceCell model={video} />
-        </div>
+function renderPricingViews(pricingModel: PricingModel) {
+  vi.spyOn(api, 'get').mockResolvedValue({ data: { data: { groups: [] } } })
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  })
+  clients.push(client)
+  render(
+    <QueryClientProvider client={client}>
+      <div data-testid='card'>
+        <ModelCard model={pricingModel} onClick={vi.fn()} />
+      </div>
+      <div data-testid='cell'>
+        <ModelPriceCell model={pricingModel} />
+      </div>
+      <div data-testid='details'>
         <ModelDetailsContent
-          model={video}
+          model={pricingModel}
           groupRatio={{ default: 2 }}
           usableGroup={{ default: { desc: '', ratio: 2 } }}
           endpointMap={{}}
@@ -133,8 +126,57 @@ it.each(videoCases)(
           usdExchangeRate={1}
           tokenUnit='M'
         />
-      </QueryClientProvider>
-    )
+      </div>
+    </QueryClientProvider>
+  )
+}
+
+it.each([
+  ['ocr', 'page'],
+  ['asr', '3,600 seconds'],
+  ['tts', '10,000 billable characters (each Chinese character counts as 2)'],
+  ['search', 'request'],
+])(
+  'shows the fixed %s rate with its endpoint unit across pricing views',
+  (tool, unit) => {
+    const fixed = {
+      ...model,
+      model_name: `deepseek-${tool}`,
+      supported_endpoint_types: [`deepseek-tools-${tool}`],
+      billing_usage_schema: undefined,
+      billing_expr: 'tier("request", fixed(1))',
+    }
+    renderPricingViews(fixed)
+    expect(screen.getByTestId('card')).toHaveTextContent(`$1 / ${unit}`)
+    expect(screen.getByTestId('cell')).toHaveTextContent(`1/${unit}`)
+    const details = screen.getByTestId('details')
+    expect(details).toHaveTextContent(`$1/ ${unit}`)
+    expect(details).toHaveTextContent(`$1/${unit}`)
+    expect(
+      within(details)
+        .getAllByRole('columnheader')
+        .some((header) => header.textContent?.includes(`/ ${unit}`))
+    ).toBe(true)
+    if (tool !== 'search') {
+      for (const view of ['card', 'cell', 'details']) {
+        expect(screen.getByTestId(view)).not.toHaveTextContent(
+          /per-call|per request|\/\s*request/i
+        )
+      }
+    }
+  }
+)
+
+it.each(videoCases)(
+  'shows $model generation rates on cards and cells and separate fixed fees in group details',
+  ({ model: name, expression, schema, prices }) => {
+    const video = {
+      ...model,
+      model_name: name,
+      billing_expr: expression,
+      billing_usage_schema: schema,
+    }
+    renderPricingViews(video)
     const range = prices.includes(1.25) ? '$1 – $1.25' : '$1'
     expect(screen.getByTestId('card')).toHaveTextContent(range)
     expect(screen.getByTestId('cell')).toHaveTextContent(
