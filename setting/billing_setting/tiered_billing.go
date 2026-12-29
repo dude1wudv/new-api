@@ -7,6 +7,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/QuantumNous/new-api/constant"
 	"github.com/QuantumNous/new-api/pkg/billingexpr"
 	"github.com/QuantumNous/new-api/pkg/jsplugin"
 	"github.com/QuantumNous/new-api/setting/config"
@@ -25,11 +26,12 @@ const (
 
 // BillingSetting is managed by config.GlobalConfig.Register.
 // DB keys: billing_setting.billing_mode, billing_setting.billing_expr,
-// billing_setting.plugin_billing_expr
+// billing_setting.plugin_billing_expr, billing_setting.deepseek_tools_full_price
 type BillingSetting struct {
-	BillingMode       map[string]string `json:"billing_mode"`
-	BillingExpr       map[string]string `json:"billing_expr"`
-	PluginBillingExpr map[string]string `json:"plugin_billing_expr"`
+	DeepSeekToolsFullPrice bool              `json:"deepseek_tools_full_price"`
+	BillingMode            map[string]string `json:"billing_mode"`
+	BillingExpr            map[string]string `json:"billing_expr"`
+	PluginBillingExpr      map[string]string `json:"plugin_billing_expr"`
 }
 
 var billingSetting = BillingSetting{
@@ -45,6 +47,20 @@ func init() {
 // ---------------------------------------------------------------------------
 // Read accessors (hot path, must be fast)
 // ---------------------------------------------------------------------------
+
+// DeepSeekToolsAtFullPrice keeps the supplier's fixed tool rates independent
+// of chat discounts. Other deployments retain the existing group pricing.
+func DeepSeekToolsAtFullPrice(model string) bool {
+	if !billingSetting.DeepSeekToolsFullPrice {
+		return false
+	}
+	switch model {
+	case constant.DeepSeekSearchModel, constant.DeepSeekFetchModel, constant.DeepSeekOCRModel,
+		constant.DeepSeekASRModel, constant.DeepSeekTTSModel:
+		return true
+	}
+	return false
+}
 
 func GetBillingMode(model string) string {
 	if mode, ok := billingSetting.BillingMode[model]; ok {

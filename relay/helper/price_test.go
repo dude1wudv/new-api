@@ -23,6 +23,37 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func TestDeepSeekToolsFullPrice(t *testing.T) {
+	prior := ratio_setting.GroupRatio2JSONString()
+	saved := map[string]string{}
+	require.NoError(t, config.GlobalConfig.SaveToDB(func(key, value string) error {
+		saved[key] = value
+		return nil
+	}))
+	t.Cleanup(func() {
+		require.NoError(t, config.GlobalConfig.LoadFromDB(saved))
+		require.NoError(t, ratio_setting.UpdateGroupRatioByJSONString(prior))
+	})
+	require.NoError(t, ratio_setting.UpdateGroupRatioByJSONString(`{"chat":0.35}`))
+	ctx, _ := gin.CreateTestContext(httptest.NewRecorder())
+	ctx.Set("auto_group", "chat")
+	info := &relaycommon.RelayInfo{UsingGroup: "auto", OriginModelName: "deepseek-search"}
+	for _, enabled := range []bool{false, true} {
+		require.NoError(t, config.GlobalConfig.LoadFromDB(map[string]string{
+			"billing_setting.deepseek_tools_full_price": fmt.Sprint(enabled),
+		}))
+		for _, name := range []string{"deepseek-search", "deepseek-fetch", "deepseek-ocr", "deepseek-asr", "deepseek-tts", "deepseek-flash", "deepseek-search-preview"} {
+			info.OriginModelName = name
+			want := 0.35
+			if enabled && name != "deepseek-flash" && name != "deepseek-search-preview" {
+				want = 1
+			}
+			assert.Equal(t, want, HandleGroupRatio(ctx, info).GroupRatio, name)
+			assert.Equal(t, "chat", info.UsingGroup)
+		}
+	}
+}
+
 func TestModelPriceHelperTieredUsesPreloadedRequestInput(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 

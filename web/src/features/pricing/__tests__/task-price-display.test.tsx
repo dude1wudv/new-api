@@ -167,6 +167,20 @@ it.each([
   }
 )
 
+it('uses a tool-specific ratio in details even when chat has a different group rate', () => {
+  renderPricingViews({
+    ...model,
+    model_name: 'deepseek-ocr',
+    supported_endpoint_types: ['deepseek-tools-ocr'],
+    group_ratio: { default: 1 },
+    billing_usage_schema: undefined,
+    billing_expr: 'tier("request", fixed(0.0015))',
+  })
+  expect(screen.getByTestId('card')).toHaveTextContent('$0.0015 / page')
+  expect(screen.getByTestId('details')).toHaveTextContent('1x')
+  expect(screen.getByTestId('details')).not.toHaveTextContent('$0.003')
+})
+
 it.each(videoCases)(
   'shows $model generation rates on cards and cells and separate fixed fees in group details',
   ({ model: name, expression, schema, prices }) => {
