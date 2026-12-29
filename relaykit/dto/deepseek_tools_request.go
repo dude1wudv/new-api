@@ -7,10 +7,8 @@ import (
 	"github.com/QuantumNous/new-api/relaykit/types"
 )
 
-// DeepSeekToolsRequest is a DeepSeek Search or Fetch API request
-// (/v1/tools/search, /v1/tools/fetch). The body names no model; Model holds
-// the routing name. RawBody preserves the original JSON so the body is
-// forwarded with unknown fields intact.
+// DeepSeekToolsRequest preserves tool JSON including provider extensions.
+// Multipart file data stays in the host body storage, outside token counting.
 type DeepSeekToolsRequest struct {
 	Model   string          `json:"model,omitempty"`
 	RawBody json.RawMessage `json:"-"`

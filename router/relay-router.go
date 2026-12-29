@@ -116,13 +116,11 @@ func SetRelayRouter(router *gin.Engine) {
 			controller.Relay(c, types.RelayFormatOpenAIAlphaSearch)
 		})
 
-		// DeepSeek Search and Fetch API routes
-		httpRouter.POST("/tools/search", func(c *gin.Context) {
-			controller.Relay(c, types.RelayFormatDeepSeekTools)
-		})
-		httpRouter.POST("/tools/fetch", func(c *gin.Context) {
-			controller.Relay(c, types.RelayFormatDeepSeekTools)
-		})
+		for _, action := range []string{"search", "fetch", "ocr", "asr", "tts"} {
+			httpRouter.POST("/tools/"+action, func(c *gin.Context) {
+				controller.Relay(c, types.RelayFormatDeepSeekTools)
+			})
+		}
 
 		// image related routes. /images/generations and /images/edits are
 		// host protocol endpoints (openai_image) registered by
@@ -168,8 +166,8 @@ func SetRelayRouter(router *gin.Engine) {
 		// not implemented
 		httpRouter.POST("/images/variations", controller.RelayNotImplemented)
 		httpRouter.GET("/files", controller.RelayNotImplemented)
-		httpRouter.POST("/files", controller.RelayNotImplemented)
-		httpRouter.DELETE("/files/:id", controller.RelayNotImplemented)
+		httpRouter.POST("/files", relay.Sub2VideoFile)
+		httpRouter.DELETE("/files/:id", relay.Sub2VideoFile)
 		httpRouter.GET("/files/:id/content", controller.RelayNotImplemented)
 		httpRouter.POST("/fine-tunes", controller.RelayNotImplemented)
 		httpRouter.GET("/fine-tunes", controller.RelayNotImplemented)

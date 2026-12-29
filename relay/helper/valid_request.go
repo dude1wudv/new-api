@@ -176,6 +176,16 @@ func GetAndValidateAlphaSearchRequest(c *gin.Context) (*dto.AlphaSearchRequest, 
 // upstream validates query/url itself, and no field changes the per-call price.
 func GetAndValidateDeepSeekToolsRequest(c *gin.Context) (*dto.DeepSeekToolsRequest, error) {
 	request := &dto.DeepSeekToolsRequest{}
+	switch c.Request.URL.Path {
+	case "/v1/tools/asr", "/v1/tools/ocr", "/v1/audio/transcriptions":
+		if c.ContentType() != gin.MIMEMultipartPOSTForm {
+			return nil, errors.New("expected multipart/form-data with one file")
+		}
+		return request, nil // The binary body remains in BodyStorage.
+	}
+	if c.ContentType() != gin.MIMEJSON {
+		return nil, errors.New("expected application/json")
+	}
 	if err := common.UnmarshalBodyReusableNoCopy(c, request); err != nil {
 		return nil, err
 	}

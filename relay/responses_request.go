@@ -58,6 +58,15 @@ func PrepareResponsesRequest(c *gin.Context, info *relaycommon.RelayInfo, req *d
 		if apiErr := requestplugin.PassThrough(c, info, storage); apiErr != nil {
 			return nil, nil, nil, apiErr
 		}
+		if isSub2Channel(info.ChannelType, info.ChannelBaseUrl) {
+			raw, err := storage.Bytes()
+			if err != nil {
+				return nil, nil, nil, types.NewError(err, types.ErrorCodeReadRequestBodyFailed)
+			}
+			if apiErr := checkVideoOwner(c, info, raw); apiErr != nil {
+				return nil, nil, nil, apiErr
+			}
+		}
 		body := common.NewReplayableBodyReader(storage)
 		return adaptor, body, io.NopCloser(body), nil
 	}
@@ -91,11 +100,13 @@ func PrepareResponsesRequest(c *gin.Context, info *relaycommon.RelayInfo, req *d
 			return nil, nil, nil, newConvertRequestFailedError(c, info, err)
 		}
 	}
-	// egress reads the body as it is sent, after the channel finalized it.
-	if apiErr = requestplugin.Egress(c, info, jsonData); apiErr != nil {
+	if jsonData, apiErr = finalizeTextRequest(c, info, adaptor, jsonData); apiErr != nil {
 		return nil, nil, nil, apiErr
 	}
 
+	if apiErr := checkVideoOwner(c, info, jsonData); apiErr != nil {
+		return nil, nil, nil, apiErr
+	}
 	logger.LogDebug(c, "requestBody: %s", jsonData)
 	body, closer, err := relaycommon.NewOutboundJSONBody(jsonData)
 	if err != nil {

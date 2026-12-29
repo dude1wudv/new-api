@@ -8,6 +8,8 @@ import (
 )
 
 type RequestInput struct {
+	// Trusted measurements set by the relay, never taken from client JSON.
+	ToolUsage *ToolUsage `json:"-"`
 	// BillingGroup is selected by routing and cannot be set by the client.
 	BillingGroup string
 	ImageTier    string
@@ -17,6 +19,30 @@ type RequestInput struct {
 	// ImageCount is a validated billing quantity, separate from the frozen
 	// request's n. Settlement can replace it with the actual returned count.
 	ImageCount *int
+}
+
+// ToolUsage scales a configured fixed unit price before quota rounding.
+type ToolUsage struct {
+	Unit     string `json:"unit"`
+	Quantity int    `json:"quantity"`
+}
+
+func (u ToolUsage) PriceQuantity() int {
+	switch u.Unit {
+	case "page":
+		if u.Quantity > 0 && u.Quantity <= 1000 {
+			return 1
+		}
+	case "second":
+		if u.Quantity > 0 && u.Quantity <= 120 {
+			return 3600
+		}
+	case "character":
+		if u.Quantity > 0 && u.Quantity <= 10000 {
+			return 10000
+		}
+	}
+	return 0
 }
 
 // TokenParams holds all token dimensions passed into an Expr evaluation.

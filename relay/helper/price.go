@@ -77,6 +77,9 @@ func ModelPriceHelper(c *gin.Context, info *relaycommon.RelayInfo, promptTokens 
 	if billing_setting.GetBillingMode(billingModelName) == billing_setting.BillingModeTieredExpr {
 		return modelPriceHelperTiered(c, info, billingModelName, promptTokens, groupRatioInfo)
 	}
+	if info.BillingRequestInput != nil && info.BillingRequestInput.ToolUsage != nil {
+		return hosttypes.PriceData{}, fmt.Errorf("%s requires a fixed unit price expression", billingModelName)
+	}
 
 	var preConsumedQuota int
 	var modelRatio float64

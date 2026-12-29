@@ -301,6 +301,9 @@ func TestTokenModelLimitAllowsLegacyAliasAndModifierVariant(t *testing.T) {
 func TestGetModelRequestAssignsDeepSeekToolRoutingNames(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	for _, tc := range []struct{ path, body, want string }{
+		{"/v1/tools/ocr", `{}`, constant.DeepSeekOCRModel},
+		{"/v1/tools/asr", `{}`, constant.DeepSeekASRModel},
+		{"/v1/tools/tts", `{"text":"test","model":"other"}`, constant.DeepSeekTTSModel},
 		{"/v1/tools/search", `{"query":"deepseek","count":3}`, constant.DeepSeekSearchModel},
 		{"/v1/tools/fetch", `{"url":"https://example.com/"}`, constant.DeepSeekFetchModel},
 		{"/v1/tools/search", `{"query":"deepseek","model":"deepseek-flash"}`, constant.DeepSeekSearchModel},
