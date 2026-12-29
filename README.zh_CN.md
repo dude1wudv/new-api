@@ -223,7 +223,7 @@ docker compose logs -f new-api
 ### MicroEduLab HK 实例
 
 本仓库的通用 Compose 配置与 HK 生产实例分开维护。当前实例入口为
-`https://new.microedulab.com`，服务器部署目录为 `/opt/new-api`，运行镜像为
+`https://new.microedulab.com`，服务器部署目录为 `/opt/new-api`，初始镜像为
 `calciumion/new-api:v1.0.0-rc.51`。
 
 - `new-api-gateway` 使用 `new-api_new-api-network`，并额外加入外部 Docker 网络
@@ -238,6 +238,35 @@ docker compose logs -f new-api
 2026-11-18 的现场复核包含应用健康、公网 HTTPS、标准 `/v1` 请求和兼容路径请求。
 DeepSeek 官方分组此前出现过上游账号超时和网页响应被当作 API 响应的情况。当前兼容路径
 已返回 JSON 模型结果，详细现场证据见工作区的 [HK 生产状态记录](https://github.com/dude1wudv/AI-Platform-Projects/blob/main/docs/ops/hk-status.md)。
+
+#### Sub2API 工具和视频理解
+
+使用 New API 令牌。工具需要所在分组和令牌允许对应的 `deepseek-<动作>` 模型。原生路径决定动作，分组倍率只应用一次。
+
+| POST 路径 | 请求 | 结果和计量 |
+| --- | --- | --- |
+| `/v1/tools/search` | JSON `{"query":"DeepSeek API","count":3}` | `results` 非空计一次 |
+| `/v1/tools/fetch` | JSON `{"url":"https://example.org/"}` | `content` 有正文计一次 |
+| `/v1/tools/ocr` | multipart 的 `file` 和 `purpose=text_recognition` 或 `rich_layout_recognition` | 按回报页数，最多 1000 页 |
+| `/v1/tools/asr` | multipart 的 `file`，最多 8 MiB、120 秒 | `duration_ms` 向上取整到秒，单价按 3600 秒 |
+| `/v1/tools/tts` | JSON `{"text":"你好","voice_id":"stella","format":"wav"}` | WAV 或 PCM，单价按 10000 计费字符，汉字计 2 个 |
+
+Chat Completions 和 Responses 的 `deepseek-search`、`deepseek-fetch` 别名会返回原生工具 JSON。可直接传 `query` 或 `url`，也可以让 Sub2API 从最后一条用户消息提取。OpenAI 音频客户端可使用 `/v1/audio/transcriptions` 的 `deepseek-asr`（json、text）或 `/v1/audio/speech` 的 `deepseek-tts`（wav、pcm）。OCR、ASR、TTS 的计费表达式使用 `fixed` 设置上述单位的单价，预留后按实际用量结算。OCR 和 ASR 未回报用量时释放预留。
+
+GPT 服务端视频理解使用同一个令牌和单密钥渠道。向 `POST /v1/files` 提交 multipart 字段 `purpose=user_data` 与 `file`（单个 MP4，最多 32 MiB）。多个分组时可用 `?model=模型名` 明确路由。把返回的 `id` 填入 `POST /v1/responses` 的请求中。
+
+~~~json
+{
+  "model": "gpt-6-astra",
+  "tools": [{"type": "video_read", "execution": "server"}],
+  "input": [{"role": "user", "content": [
+    {"type": "input_text", "text": "按时间顺序概括画面。"},
+    {"type": "input_video_reference", "execution": "server", "file_id": "file-..."}
+  ]}]
+}
+~~~
+
+推理按模型用量计费。可通过 `DELETE /v1/files/{id}` 释放视频，临时引用最长有效 15 分钟。New API 在缓存中仅保存令牌对应的渠道和模型，临时视频由 Sub2API 保管。
 
 ### 存储与配置
 

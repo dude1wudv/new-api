@@ -165,6 +165,13 @@ func runProgram(prog *vm.Program, requestRules []RequestRuleTrace, usedVars map[
 	if !ok {
 		return 0, trace, fmt.Errorf("expr result is %T, want float64", out)
 	}
+	if u := request.ToolUsage; u != nil {
+		denominator := u.PriceQuantity()
+		if denominator == 0 || trace.BillingUnit != BillingUnitRequest {
+			return 0, trace, fmt.Errorf("invalid tool quantity or missing fixed unit price")
+		}
+		f = f * float64(u.Quantity) / float64(denominator)
+	}
 	return f, trace, nil
 }
 

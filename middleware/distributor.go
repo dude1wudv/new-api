@@ -422,7 +422,44 @@ func getJSONStringValue(result ojson.Result, field string) (string, error) {
 	return result.String(), nil
 }
 
+// Upload has no model field in OpenAI's Files API. Select from the token's own
+// GPT models and run normal model limits, channel selection and rate limits.
+func videoRoutingModel(c *gin.Context) (string, error) {
+	if c.Request.Method == http.MethodDelete {
+		video, found, err := service.LookupSub2Video(c, c.Param("id"))
+		if err != nil {
+			return "", err
+		}
+		if !found {
+			return "", errors.New("video file not found")
+		}
+		return video.Model, nil
+	}
+	if name := c.Query("model"); name != "" {
+		if !strings.HasPrefix(name, "gpt-") {
+			return "", errors.New("video upload requires a GPT model")
+		}
+		return name, nil
+	}
+	group := common.GetContextKeyString(c, constant.ContextKeyUsingGroup)
+	groups := []string{group}
+	if group == "auto" {
+		groups = service.GetRequestAutoGroups(c, common.GetContextKeyString(c, constant.ContextKeyUserGroup))
+	}
+	limit, _ := common.GetContextKeyType[map[string]bool](c, constant.ContextKeyTokenModelLimit)
+	for _, name := range service.GetGroupsEnabledModels(groups) {
+		if strings.HasPrefix(name, "gpt-") && !strings.HasPrefix(name, "gpt-image") && (!common.GetContextKeyBool(c, constant.ContextKeyTokenModelLimitEnabled) || TokenModelLimitAllows(limit, name)) {
+			return name, nil
+		}
+	}
+	return "", errors.New("no GPT model available for video upload")
+}
+
 func getModelRequest(c *gin.Context) (*ModelRequest, bool, error) {
+	if c.FullPath() == "/v1/files" && c.Request.Method == http.MethodPost || c.FullPath() == "/v1/files/:id" && c.Request.Method == http.MethodDelete {
+		name, err := videoRoutingModel(c)
+		return &ModelRequest{Model: name}, true, err
+	}
 	var modelRequest ModelRequest
 	shouldSelectChannel := true
 	var err error
@@ -530,10 +567,8 @@ func getModelRequest(c *gin.Context) (*ModelRequest, bool, error) {
 	}
 	// The routing name is also the billing name, so a model named in the body
 	// must not replace it: DeepSeek ignores that field.
-	if strings.HasPrefix(c.Request.URL.Path, "/v1/tools/search") {
-		modelRequest.Model = constant.DeepSeekSearchModel
-	} else if strings.HasPrefix(c.Request.URL.Path, "/v1/tools/fetch") {
-		modelRequest.Model = constant.DeepSeekFetchModel
+	if tool := constant.DeepSeekToolModel(c.Request.URL.Path); tool != "" {
+		modelRequest.Model = tool
 	}
 	if strings.HasPrefix(c.Request.URL.Path, "/v1/images/generations") {
 		modelRequest.Model = common.GetStringIfEmpty(modelRequest.Model, "dall-e")

@@ -498,6 +498,10 @@ func PostTextConsumeQuota(ctx *gin.Context, relayInfo *relaycommon.RelayInfo, us
 		other.SetPublic("image_output", summary.ImageTokens)
 	}
 	appendToolSurchargeLogInfo(other, summary.ToolSurchargeItems)
+	if input := relayInfo.BillingRequestInput; input != nil && input.ToolUsage != nil {
+		other.SetPublic("tool_usage", input.ToolUsage)
+		other.SetPublic("tool_price_quantity", input.ToolUsage.PriceQuantity())
+	}
 	if summary.AudioInputPrice > 0 && summary.AudioTokens > 0 {
 		other.SetPublic("audio_input_seperate_price", true)
 		other.SetPublic("audio_input_token_count", summary.AudioTokens)

@@ -26,6 +26,12 @@ import (
 // no tokens.
 func DeepSeekToolsHelper(c *gin.Context, info *relaycommon.RelayInfo) (newAPIError *types.NewAPIError) {
 	info.InitChannelMeta(c)
+	if isSub2Channel(info.ChannelType, info.ChannelBaseUrl) {
+		return relaySub2Tool(c, info)
+	}
+	if info.RelayMode != relayconstant.RelayModeToolsSearch && info.RelayMode != relayconstant.RelayModeToolsFetch {
+		return types.NewErrorWithStatusCode(errors.New("this tool requires a Sub2API channel"), types.ErrorCodeInvalidRequest, http.StatusBadRequest, types.ErrOptionWithSkipRetry())
+	}
 
 	switch info.ChannelType {
 	case constant.ChannelTypeDeepSeek,
