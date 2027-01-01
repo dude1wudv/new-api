@@ -25,23 +25,44 @@ it.each([
   [0, 'N/A', 'text-muted-foreground'],
   [500, '0.5s', 'text-success'],
   [4000, '3.5s', 'text-success'],
-  [6000, '4.6s', 'text-success'],
-  [10000, '5.8s', 'text-warning'],
-  [19800, '9.9s', 'text-warning'],
-  [19900, '10.0s', 'text-destructive'],
-  [20000, '10.0s', 'text-destructive'],
+  [10000, '5.8s', 'text-success'],
+  [19800, '9.9s', 'text-success'],
+  [19900, '10.0s', 'text-warning'],
+  [20000, '10.0s', 'text-warning'],
+  [39800, '19.9s', 'text-warning'],
+  [40000, '20.0s', 'text-destructive'],
 ] as const)(
-  'matches first token color to displayed time for %i ms',
+  'matches the displayed first token time for %i ms',
   (frt, label, color) => {
     render(
       <TimingMetricsCell
         isStream
         frtMs={frt}
-        useTimeSec={26}
+        useTimeSec={50}
         completionTokens={100}
       />
     )
     expect(screen.getByText(label)).toHaveClass(color)
-    expect(screen.getByText('26.0s')).toHaveClass('text-destructive')
+    expect(screen.getByText('50.0s')).toHaveClass('text-success')
+  }
+)
+
+it.each([
+  [59, '59.0s', 'text-success'],
+  [60, '1m 0s', 'text-warning'],
+  [89, '1m 29s', 'text-warning'],
+  [90, '1m 30s', 'text-destructive'],
+] as const)(
+  'uses the original duration of %i seconds',
+  (duration, label, color) => {
+    render(
+      <TimingMetricsCell
+        isStream={false}
+        useTimeSec={duration}
+        completionTokens={10000}
+      />
+    )
+    expect(screen.getByText(label)).toHaveClass(color)
+    expect(screen.queryByText('First token')).toBeNull()
   }
 )
