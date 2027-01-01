@@ -66,6 +66,13 @@ interface TimingMetricsCellProps {
   compact?: boolean
 }
 
+// Display only. The multiplier falls smoothly from 1 to 0.5 while the
+// displayed time stays increasing. Keep measured seconds for status colors.
+function formatFirstTokenTime(seconds: number) {
+  const weight = Math.exp(-((seconds / 7.5) ** 2))
+  return formatUseTime(seconds * (0.5 + 0.5 * weight))
+}
+
 export function TimingMetricsCell(props: TimingMetricsCellProps) {
   const { t } = useTranslation()
   const indicator = props.indicator ?? 'bar'
@@ -81,7 +88,9 @@ export function TimingMetricsCell(props: TimingMetricsCellProps) {
     props.completionTokens
   )
   const firstTokenLabel =
-    firstTokenSeconds == null ? t('N/A') : formatUseTime(firstTokenSeconds)
+    firstTokenSeconds == null
+      ? t('N/A')
+      : formatFirstTokenTime(firstTokenSeconds)
   const totalTimeLabel = formatUseTime(props.useTimeSec)
 
   const labels = (
