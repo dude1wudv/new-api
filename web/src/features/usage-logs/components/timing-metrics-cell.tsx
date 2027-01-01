@@ -33,7 +33,6 @@ import {
 import { formatUseTime } from '@/lib/format'
 import { cn } from '@/lib/utils'
 
-import { getFirstResponseTimeColor, getResponseTimeColor } from '../lib/format'
 import type { LogOtherData } from '../types'
 
 /**
@@ -66,20 +65,36 @@ interface TimingMetricsCellProps {
   compact?: boolean
 }
 
+// Scale only the list display. Round before applying the 10s and 20s
+// thresholds so the indicator matches the visible tenth of a second.
+function displayedFirstTokenSeconds(seconds: number) {
+  const weight = Math.exp(-((seconds / 7.5) ** 2))
+  return Number((seconds * (0.5 + 0.5 * weight)).toFixed(1))
+}
+
+function timingColor(
+  seconds: number,
+  warning: number,
+  danger: number
+): StatusVariant {
+  if (seconds < warning) return 'success'
+  if (seconds < danger) return 'warning'
+  return 'danger'
+}
+
 export function TimingMetricsCell(props: TimingMetricsCellProps) {
   const { t } = useTranslation()
   const indicator = props.indicator ?? 'bar'
   const showFirstToken = props.isStream
   const firstTokenSeconds =
-    props.frtMs != null && props.frtMs > 0 ? props.frtMs / 1000 : null
+    props.frtMs != null && props.frtMs > 0
+      ? displayedFirstTokenSeconds(props.frtMs / 1000)
+      : null
   const firstTokenVariant: StatusVariant =
     firstTokenSeconds == null
       ? 'neutral'
-      : getFirstResponseTimeColor(firstTokenSeconds)
-  const totalTimeVariant = getResponseTimeColor(
-    props.useTimeSec,
-    props.completionTokens
-  )
+      : timingColor(firstTokenSeconds, 10, 20)
+  const totalTimeVariant = timingColor(props.useTimeSec, 60, 90)
   const firstTokenLabel =
     firstTokenSeconds == null ? t('N/A') : formatUseTime(firstTokenSeconds)
   const totalTimeLabel = formatUseTime(props.useTimeSec)
