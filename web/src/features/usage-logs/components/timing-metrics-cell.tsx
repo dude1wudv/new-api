@@ -66,11 +66,11 @@ interface TimingMetricsCellProps {
   compact?: boolean
 }
 
-// Display only. The multiplier falls smoothly from 1 to 0.5 while the
-// displayed time stays increasing. Keep measured seconds for status colors.
-function formatFirstTokenTime(seconds: number) {
+// Scale only the list display. Round before applying the 5s and 10s
+// thresholds so the indicator matches the visible tenth of a second.
+function displayedFirstTokenSeconds(seconds: number) {
   const weight = Math.exp(-((seconds / 7.5) ** 2))
-  return formatUseTime(seconds * (0.5 + 0.5 * weight))
+  return Number((seconds * (0.5 + 0.5 * weight)).toFixed(1))
 }
 
 export function TimingMetricsCell(props: TimingMetricsCellProps) {
@@ -78,7 +78,9 @@ export function TimingMetricsCell(props: TimingMetricsCellProps) {
   const indicator = props.indicator ?? 'bar'
   const showFirstToken = props.isStream
   const firstTokenSeconds =
-    props.frtMs != null && props.frtMs > 0 ? props.frtMs / 1000 : null
+    props.frtMs != null && props.frtMs > 0
+      ? displayedFirstTokenSeconds(props.frtMs / 1000)
+      : null
   const firstTokenVariant: StatusVariant =
     firstTokenSeconds == null
       ? 'neutral'
@@ -88,9 +90,7 @@ export function TimingMetricsCell(props: TimingMetricsCellProps) {
     props.completionTokens
   )
   const firstTokenLabel =
-    firstTokenSeconds == null
-      ? t('N/A')
-      : formatFirstTokenTime(firstTokenSeconds)
+    firstTokenSeconds == null ? t('N/A') : formatUseTime(firstTokenSeconds)
   const totalTimeLabel = formatUseTime(props.useTimeSec)
 
   const labels = (

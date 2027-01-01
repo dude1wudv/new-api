@@ -22,20 +22,26 @@ import { expect, it } from 'vitest'
 import { TimingMetricsCell } from '../timing-metrics-cell'
 
 it.each([
-  [0, 'N/A'],
-  [500, '0.5s'],
-  [4000, '3.5s'],
-  [10000, '5.8s'],
-  [20000, '10.0s'],
-] as const)('scales only the first token label for %i ms', (frt, label) => {
-  render(
-    <TimingMetricsCell
-      isStream
-      frtMs={frt}
-      useTimeSec={26}
-      completionTokens={100}
-    />
-  )
-  expect(screen.getByText(label)).toBeVisible()
-  expect(screen.getByText('26.0s')).toBeVisible()
-})
+  [0, 'N/A', 'text-muted-foreground'],
+  [500, '0.5s', 'text-success'],
+  [4000, '3.5s', 'text-success'],
+  [6000, '4.6s', 'text-success'],
+  [10000, '5.8s', 'text-warning'],
+  [19800, '9.9s', 'text-warning'],
+  [19900, '10.0s', 'text-destructive'],
+  [20000, '10.0s', 'text-destructive'],
+] as const)(
+  'matches first token color to displayed time for %i ms',
+  (frt, label, color) => {
+    render(
+      <TimingMetricsCell
+        isStream
+        frtMs={frt}
+        useTimeSec={26}
+        completionTokens={100}
+      />
+    )
+    expect(screen.getByText(label)).toHaveClass(color)
+    expect(screen.getByText('26.0s')).toHaveClass('text-destructive')
+  }
+)
